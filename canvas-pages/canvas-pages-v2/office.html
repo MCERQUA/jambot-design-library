@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Office</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+:root {
+  --bg:#0a0a0f;--surface:#12131a;--surface-2:#181920;--border:#1e1f2e;
+  --border-lt:#2a2b3d;--brand:#3b82f6;--brand-lt:#60a5fa;--brand-dim:rgba(59,130,246,.1);
+  --brand-brd:rgba(59,130,246,.25);--success:#34d399;--success-dim:rgba(52,211,153,.1);
+  --warn:#fbbf24;--warn-dim:rgba(251,191,36,.1);--danger:#f87171;--danger-dim:rgba(248,113,113,.1);
+  --cyan:#22d3ee;--cyan-dim:rgba(34,211,238,.1);
+  --purple:#a78bfa;--purple-dim:rgba(167,139,250,.1);
+  --text:#e8eaf0;--text-2:#9498ab;--text-m:#5f6380;--r:14px;--rs:10px;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--text);line-height:1.5;-webkit-font-smoothing:antialiased;}
+.page-hdr h1{font-size:20px;font-weight:700;letter-spacing:-.3px;padding-bottom:4px;}
+.page-hdr .sub{font-size:12px;color:var(--text-2);padding-bottom:16px;border-bottom:1px solid var(--border);margin-bottom:8px;}
+.section{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;color:var(--text-m);padding:14px 0 10px;}
+.dept-grid{display:flex;flex-direction:column;gap:8px;}
+.dept{display:flex;align-items:center;gap:14px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:14px 16px;cursor:pointer;transition:all .15s;}
+.dept:hover{background:var(--surface-2);border-color:var(--border-lt);}
+.dept:active{transform:scale(.98);}
+.dept-icon{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;}
+.dept-info{flex:1;}
+.dept-info h3{font-size:14px;font-weight:600;margin-bottom:1px;}
+.dept-info .desc{font-size:11px;color:var(--text-m);}
+.dept-arrow{color:var(--text-m);font-size:16px;}
+.dept-badge{font-size:10px;font-weight:700;padding:2px 8px;border-radius:10px;margin-left:auto;}
+.bg-brand{background:var(--brand-dim);border:1px solid var(--brand-brd);color:var(--brand-lt);}
+.bg-success{background:var(--success-dim);border:1px solid rgba(52,211,153,.2);color:var(--success);}
+.bg-warn{background:var(--warn-dim);border:1px solid rgba(251,191,36,.2);color:var(--warn);}
+.bg-danger{background:var(--danger-dim);border:1px solid rgba(248,113,113,.2);color:var(--danger);}
+.bg-cyan{background:var(--cyan-dim);border:1px solid rgba(34,211,238,.2);color:var(--cyan);}
+.bg-purple{background:var(--purple-dim);border:1px solid rgba(167,139,250,.2);color:var(--purple);}
+</style>
+</head>
+<body>
+
+<div class="page-hdr">
+  <h1>Your Office</h1>
+  <div class="sub">Everything your AI office is managing</div>
+</div>
+
+<div class="section">Revenue</div>
+<div class="dept-grid">
+  <div class="dept" onclick="nav('reviews')">
+    <div class="dept-icon bg-success">&#x2b50;</div>
+    <div class="dept-info">
+      <h3>Reviews & Reputation</h3>
+      <div class="desc">Monitoring, responses, reputation score</div>
+    </div>
+    <span class="dept-arrow">&#x203a;</span>
+  </div>
+  <div class="dept" onclick="nav('sales')">
+    <div class="dept-icon bg-brand">&#x1f4b0;</div>
+    <div class="dept-info">
+      <h3>Sales & Estimates</h3>
+      <div class="desc">Pipeline, quotes, follow-ups</div>
+    </div>
+    <span class="dept-arrow">&#x203a;</span>
+  </div>
+  <div class="dept" onclick="nav('customers')">
+    <div class="dept-icon bg-cyan">&#x1f465;</div>
+    <div class="dept-info">
+      <h3>Customers</h3>
+      <div class="desc">Contacts, history, retention</div>
+    </div>
+    <span class="dept-arrow">&#x203a;</span>
+  </div>
+</div>
+
+<div class="section">Marketing</div>
+<div class="dept-grid">
+  <div class="dept" onclick="nav('social')">
+    <div class="dept-icon bg-purple">&#x1f4f1;</div>
+    <div class="dept-info">
+      <h3>Social Media</h3>
+      <div class="desc">Content calendar, posting, analytics</div>
+    </div>
+    <span class="dept-arrow">&#x203a;</span>
+  </div>
+  <div class="dept" onclick="nav('marketing')">
+    <div class="dept-icon bg-brand">&#x1f50d;</div>
+    <div class="dept-info">
+      <h3>SEO & Marketing</h3>
+      <div class="desc">Keywords, rankings, campaigns</div>
+    </div>
+    <span class="dept-arrow">&#x203a;</span>
+  </div>
+  <div class="dept" onclick="nav('competitors')">
+    <div class="dept-icon bg-danger">&#x2694;&#xfe0f;</div>
+    <div class="dept-info">
+      <h3>Competitors</h3>
+      <div class="desc">Market intel, pricing, positioning</div>
+    </div>
+    <span class="dept-arrow">&#x203a;</span>
+  </div>
+  <div class="dept" onclick="nav('content-pipeline')">
+    <div class="dept-icon bg-warn">&#x1f4dd;</div>
+    <div class="dept-info">
+      <h3>Content Pipeline</h3>
+      <div class="desc">Blog articles, SEO content</div>
+    </div>
+    <span class="dept-arrow">&#x203a;</span>
+  </div>
+</div>
+
+<div class="section">Operations</div>
+<div class="dept-grid">
+  <div class="dept" onclick="nav('calendar')">
+    <div class="dept-icon bg-cyan">&#x1f4c5;</div>
+    <div class="dept-info">
+      <h3>Calendar</h3>
+      <div class="desc">Schedule, appointments, reminders</div>
+    </div>
+    <span class="dept-arrow">&#x203a;</span>
+  </div>
+  <div class="dept" onclick="nav('tasks')">
+    <div class="dept-icon bg-brand">&#x2705;</div>
+    <div class="dept-info">
+      <h3>Tasks</h3>
+      <div class="desc">To-dos, projects, deadlines</div>
+    </div>
+    <span class="dept-arrow">&#x203a;</span>
+  </div>
+  <div class="dept" onclick="nav('follow-ups')">
+    <div class="dept-icon bg-warn">&#x1f4de;</div>
+    <div class="dept-info">
+      <h3>Follow-ups</h3>
+      <div class="desc">Who to call, aging estimates</div>
+    </div>
+    <span class="dept-arrow">&#x203a;</span>
+  </div>
+</div>
+
+<div class="section">Finance</div>
+<div class="dept-grid">
+  <div class="dept" onclick="nav('finance')">
+    <div class="dept-icon bg-success">&#x1f4b5;</div>
+    <div class="dept-info">
+      <h3>Revenue & Expenses</h3>
+      <div class="desc">P&amp;L, margins, tracking</div>
+    </div>
+    <span class="dept-arrow">&#x203a;</span>
+  </div>
+  <div class="dept" onclick="nav('invoices')">
+    <div class="dept-icon bg-warn">&#x1f9fe;</div>
+    <div class="dept-info">
+      <h3>Invoices</h3>
+      <div class="desc">Sent, paid, overdue</div>
+    </div>
+    <span class="dept-arrow">&#x203a;</span>
+  </div>
+  <div class="dept" onclick="nav('job-costing')">
+    <div class="dept-icon bg-brand">&#x1f9ee;</div>
+    <div class="dept-info">
+      <h3>Job Costing</h3>
+      <div class="desc">Calculator, markup, margins</div>
+    </div>
+    <span class="dept-arrow">&#x203a;</span>
+  </div>
+</div>
+
+<div class="section">Reports</div>
+<div class="dept-grid">
+  <div class="dept" onclick="nav('reports')">
+    <div class="dept-icon bg-purple">&#x1f4ca;</div>
+    <div class="dept-info">
+      <h3>Reports & Analytics</h3>
+      <div class="desc">Weekly, monthly, performance</div>
+    </div>
+    <span class="dept-arrow">&#x203a;</span>
+  </div>
+</div>
+
+<div style="height:20px;"></div>
+
+<script>
+// No data loading needed — this is a navigation page
+</script>
+</body>
+</html>

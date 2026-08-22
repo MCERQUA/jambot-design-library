@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Home</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+:root {
+  --bg:#0a0a0f;--surface:#12131a;--surface-2:#181920;--border:#1e1f2e;
+  --border-lt:#2a2b3d;--brand:#3b82f6;--brand-lt:#60a5fa;--brand-dim:rgba(59,130,246,.1);
+  --brand-brd:rgba(59,130,246,.25);--success:#34d399;--success-dim:rgba(52,211,153,.1);
+  --warn:#fbbf24;--warn-dim:rgba(251,191,36,.1);--danger:#f87171;--danger-dim:rgba(248,113,113,.1);
+  --text:#e8eaf0;--text-2:#9498ab;--text-m:#5f6380;--r:14px;--rs:10px;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--text);line-height:1.5;-webkit-font-smoothing:antialiased;}
+.greeting{padding:8px 0 20px;}
+.greeting h1{font-size:22px;font-weight:700;letter-spacing:-.5px;}
+.greeting .sub{font-size:13px;color:var(--text-2);margin-top:2px;}
+.kpi-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px;}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:14px 16px;cursor:pointer;transition:border-color .15s;}
+.kpi:hover{border-color:var(--border-lt);}
+.kpi-label{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.8px;color:var(--text-m);margin-bottom:2px;}
+.kpi-val{font-size:24px;font-weight:800;letter-spacing:-1px;line-height:1.2;}
+.kpi-sub{font-size:10px;color:var(--text-m);margin-top:2px;}
+.kpi-brand .kpi-val{color:var(--brand-lt);}
+.kpi-success .kpi-val{color:var(--success);}
+.kpi-warn .kpi-val{color:var(--warn);}
+.kpi-danger .kpi-val{color:var(--danger);}
+.section{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;color:var(--text-m);padding:18px 0 10px;}
+.activity{list-style:none;}
+.activity li{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);}
+.activity li:last-child{border-bottom:none;}
+.act-dot{width:8px;height:8px;border-radius:50%;margin-top:5px;flex-shrink:0;}
+.act-text{font-size:12px;color:var(--text-2);line-height:1.5;flex:1;}
+.act-text strong{color:var(--text);font-weight:500;}
+.act-time{font-size:10px;color:var(--text-m);white-space:nowrap;}
+.dot-blue{background:var(--brand);}
+.dot-green{background:var(--success);}
+.dot-yellow{background:var(--warn);}
+.dot-red{background:var(--danger);}
+.quick-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px;}
+.qa{background:var(--surface);border:1px solid var(--border);border-radius:var(--rs);padding:12px;cursor:pointer;font-family:inherit;color:var(--text);font-size:12px;font-weight:500;text-align:left;transition:all .15s;}
+.qa:hover{background:var(--surface-2);border-color:var(--border-lt);}
+.qa:active{transform:scale(.97);}
+.qa .icon{font-size:16px;margin-bottom:4px;}
+.qa .label{display:block;font-weight:600;}
+.qa .desc{color:var(--text-m);font-size:10px;margin-top:1px;}
+.qa.primary{border-color:var(--brand-brd);background:var(--brand-dim);}
+.setup-state{text-align:center;padding:60px 20px;}
+.setup-state h2{font-size:18px;margin-bottom:8px;}
+.setup-state p{font-size:13px;color:var(--text-2);margin-bottom:20px;}
+.setup-list{text-align:left;max-width:300px;margin:0 auto;}
+.setup-list div{padding:6px 0;font-size:13px;color:var(--text-2);}
+.setup-list .done{color:var(--success);}
+.setup-list .running{color:var(--brand-lt);}
+.setup-list .queued{color:var(--text-m);}
+.autopilot{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:14px 16px;margin-bottom:10px;}
+.autopilot h3{font-size:13px;font-weight:600;margin-bottom:8px;}
+.ap-item{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px;color:var(--text-2);}
+.ap-icon{font-size:14px;}
+</style>
+</head>
+<body>
+
+<div id="dashboard" style="display:none;">
+  <div class="greeting">
+    <h1 id="greet-text">Welcome back</h1>
+    <div class="sub" id="greet-sub"></div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi kpi-success" onclick="nav('reviews')">
+      <div class="kpi-label">Reviews</div>
+      <div class="kpi-val" id="kpi-reviews">--</div>
+      <div class="kpi-sub" id="kpi-reviews-sub"></div>
+    </div>
+    <div class="kpi kpi-brand" onclick="nav('seo-keywords')">
+      <div class="kpi-label">SEO Score</div>
+      <div class="kpi-val" id="kpi-seo">--</div>
+      <div class="kpi-sub" id="kpi-seo-sub"></div>
+    </div>
+    <div class="kpi kpi-warn" onclick="nav('social')">
+      <div class="kpi-label">Social</div>
+      <div class="kpi-val" id="kpi-social">--</div>
+      <div class="kpi-sub" id="kpi-social-sub"></div>
+    </div>
+    <div class="kpi" onclick="nav('content-pipeline')">
+      <div class="kpi-label">Content</div>
+      <div class="kpi-val" id="kpi-content">--</div>
+      <div class="kpi-sub" id="kpi-content-sub"></div>
+    </div>
+  </div>
+
+  <div id="autopilot-section"></div>
+
+  <div class="section">Recent Activity</div>
+  <ul class="activity" id="activity-list">
+    <li><div class="act-dot dot-blue"></div><div class="act-text">No activity yet. Your agent is getting started.</div></li>
+  </ul>
+
+  <div class="section">Quick Actions</div>
+  <div class="quick-actions">
+    <button class="qa primary" onclick="speak('Give me a business update')">
+      <div class="icon">&#x1f4ac;</div>
+      <span class="label">Talk to Agent</span>
+      <span class="desc">Ask anything</span>
+    </button>
+    <button class="qa" onclick="nav('inbox')">
+      <div class="icon">&#x1f4e5;</div>
+      <span class="label">Inbox</span>
+      <span class="desc" id="inbox-count">Check approvals</span>
+    </button>
+    <button class="qa" onclick="nav('reports')">
+      <div class="icon">&#x1f4ca;</div>
+      <span class="label">Reports</span>
+      <span class="desc">View intelligence</span>
+    </button>
+    <button class="qa" onclick="nav('create')">
+      <div class="icon">&#x2728;</div>
+      <span class="label">Create</span>
+      <span class="desc">Image, content, post</span>
+    </button>
+  </div>
+</div>
+
+<div id="setup-view" style="display:none;">
+  <div class="setup-state">
+    <h2>Setting up your dashboard...</h2>
+    <p>Your agent is researching your business. This usually takes a few hours.</p>
+    <div class="setup-list" id="setup-steps">
+      <div class="queued">&#x23f3; Waiting to start...</div>
+    </div>
+    <div style="margin-top:30px;">
+      <button class="qa primary" onclick="speak('What\'s my setup status?')" style="display:inline-block;width:auto;padding:12px 24px;">
+        <span class="label">Ask Agent for Status</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+var BASE = '';
+
+function loadHome() {
+  fetch(BASE + '/api/canvas/data/home-data.json')
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      if (!d || !d.business) {
+        // No data yet — show setup view
+        document.getElementById('setup-view').style.display = 'block';
+        loadSetupStatus();
+        return;
+      }
+      document.getElementById('dashboard').style.display = 'block';
+
+      // Greeting
+      var h = new Date().getHours();
+      var g = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+      var el = document.getElementById('greet-text');
+      el.textContent = d.business.owner ? g + ', ' + d.business.owner : g;
+      document.getElementById('greet-sub').textContent = d.business.name || '';
+
+      // KPIs
+      if (d.reviews) {
+        document.getElementById('kpi-reviews').textContent = d.reviews.rating || '--';
+        document.getElementById('kpi-reviews-sub').textContent = (d.reviews.count || 0) + ' reviews' + (d.reviews.trend ? ' ' + d.reviews.trend : '');
+      }
+      if (d.seo) {
+        document.getElementById('kpi-seo').textContent = (d.seo.score || '--') + '/10';
+        document.getElementById('kpi-seo-sub').textContent = d.seo.keywords_tracked ? d.seo.keywords_tracked + ' keywords tracked' : '';
+      }
+      if (d.social) {
+        document.getElementById('kpi-social').textContent = d.social.posts_this_month || '0';
+        document.getElementById('kpi-social-sub').textContent = 'posts this month';
+      }
+      if (d.content) {
+        document.getElementById('kpi-content').textContent = d.content.blogs_drafted || '0';
+        document.getElementById('kpi-content-sub').textContent = 'articles drafted';
+      }
+
+      // Autopilot status
+      if (d.autopilot && d.autopilot.length) {
+        var sec = document.getElementById('autopilot-section');
+        var html = '<div class="autopilot"><h3>Running on Autopilot</h3>';
+        d.autopilot.forEach(function(item){
+          var icon = item.status === 'active' ? '&#x1f7e2;' : '&#x23f3;';
+          html += '<div class="ap-item"><span class="ap-icon">' + icon + '</span>' + item.label + '</div>';
+        });
+        html += '</div>';
+        sec.innerHTML = html;
+      }
+
+      // Activity feed
+      if (d.activity && d.activity.length) {
+        var list = document.getElementById('activity-list');
+        var colors = {review:'dot-green',social:'dot-blue',alert:'dot-yellow',error:'dot-red',content:'dot-blue',seo:'dot-blue'};
+        list.innerHTML = d.activity.slice(0,8).map(function(a){
+          var c = colors[a.type] || 'dot-blue';
+          return '<li><div class="act-dot '+c+'"></div><div class="act-text">'+a.text+'</div><div class="act-time">'+(a.time||'')+'</div></li>';
+        }).join('');
+      }
+
+      // Inbox count
+      if (d.inbox_count) {
+        document.getElementById('inbox-count').textContent = d.inbox_count + ' items';
+      }
+    })
+    .catch(function(){
+      document.getElementById('setup-view').style.display = 'block';
+      loadSetupStatus();
+    });
+}
+
+function loadSetupStatus() {
+  fetch(BASE + '/api/canvas/data/setup-status.json')
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      if (!d || !d.steps) return;
+      var el = document.getElementById('setup-steps');
+      el.innerHTML = d.steps.map(function(s){
+        var icon = s.status === 'done' ? '&#x2705;' : s.status === 'running' ? '&#x1f504;' : '&#x23f3;';
+        return '<div class="'+s.status+'">' + icon + ' ' + s.label + '</div>';
+      }).join('');
+    })
+    .catch(function(){});
+}
+
+loadHome();
+</script>
+</body>
+</html>

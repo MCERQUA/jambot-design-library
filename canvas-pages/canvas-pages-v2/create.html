@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Create</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+:root {
+  --bg:#0a0a0f;--surface:#12131a;--surface-2:#181920;--border:#1e1f2e;
+  --border-lt:#2a2b3d;--brand:#3b82f6;--brand-lt:#60a5fa;--brand-dim:rgba(59,130,246,.1);
+  --brand-brd:rgba(59,130,246,.25);--success:#34d399;--warn:#fbbf24;
+  --text:#e8eaf0;--text-2:#9498ab;--text-m:#5f6380;--r:14px;--rs:10px;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--text);line-height:1.5;-webkit-font-smoothing:antialiased;}
+.page-hdr h1{font-size:20px;font-weight:700;letter-spacing:-.3px;padding-bottom:4px;}
+.page-hdr .sub{font-size:12px;color:var(--text-2);padding-bottom:16px;border-bottom:1px solid var(--border);margin-bottom:16px;}
+.section{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;color:var(--text-m);padding:14px 0 10px;}
+.tool-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.tool{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:18px 16px;cursor:pointer;transition:all .15s;text-align:center;}
+.tool:hover{background:var(--surface-2);border-color:var(--border-lt);transform:translateY(-1px);}
+.tool:active{transform:scale(.97);}
+.tool-icon{font-size:28px;margin-bottom:8px;}
+.tool h3{font-size:13px;font-weight:600;margin-bottom:2px;}
+.tool .desc{font-size:11px;color:var(--text-m);}
+.quick-create{margin-top:20px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:16px;}
+.quick-create h3{font-size:13px;font-weight:600;margin-bottom:10px;}
+.qc-row{display:flex;gap:8px;}
+.qc-input{flex:1;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--rs);padding:12px 14px;color:var(--text);font-size:13px;font-family:inherit;outline:none;}
+.qc-input:focus{border-color:var(--brand-brd);}
+.qc-input::placeholder{color:var(--text-m);}
+.qc-btn{background:var(--brand);border:none;border-radius:var(--rs);padding:12px 20px;color:#fff;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;white-space:nowrap;}
+.qc-btn:hover{filter:brightness(1.1);}
+.qc-btn:active{transform:scale(.95);}
+.suggestions{margin-top:10px;display:flex;flex-wrap:wrap;gap:6px;}
+.sug{font-size:11px;padding:5px 12px;border-radius:20px;border:1px solid var(--border);color:var(--text-m);background:none;cursor:pointer;font-family:inherit;transition:all .15s;}
+.sug:hover{border-color:var(--brand-brd);color:var(--text);}
+</style>
+</head>
+<body>
+
+<div class="page-hdr">
+  <h1>Create</h1>
+  <div class="sub">Tools to make things for your business</div>
+</div>
+
+<div class="tool-grid">
+  <div class="tool" onclick="speak('I want to generate an image')">
+    <div class="tool-icon">&#x1f5bc;&#xfe0f;</div>
+    <h3>Image Gen</h3>
+    <div class="desc">AI-generated images</div>
+  </div>
+  <div class="tool" onclick="speak('Help me write a social media post')">
+    <div class="tool-icon">&#x1f4f1;</div>
+    <h3>Social Post</h3>
+    <div class="desc">For any platform</div>
+  </div>
+  <div class="tool" onclick="speak('Help me write a blog article')">
+    <div class="tool-icon">&#x1f4dd;</div>
+    <h3>Blog Article</h3>
+    <div class="desc">SEO-optimized content</div>
+  </div>
+  <div class="tool" onclick="speak('Help me write a customer email')">
+    <div class="tool-icon">&#x1f4e7;</div>
+    <h3>Email</h3>
+    <div class="desc">Follow-ups, promos</div>
+  </div>
+  <div class="tool" onclick="speak('Play me some music')">
+    <div class="tool-icon">&#x1f3b5;</div>
+    <h3>Music</h3>
+    <div class="desc">AI songs &amp; library</div>
+  </div>
+  <div class="tool" onclick="speak('Help me create a design')">
+    <div class="tool-icon">&#x1f3a8;</div>
+    <h3>Design</h3>
+    <div class="desc">Graphics &amp; visuals</div>
+  </div>
+  <div class="tool" onclick="speak('Help me build a quote for a customer')">
+    <div class="tool-icon">&#x1f4b0;</div>
+    <h3>Quote Builder</h3>
+    <div class="desc">Estimates &amp; pricing</div>
+  </div>
+  <div class="tool" onclick="speak('Help me create a canvas page')">
+    <div class="tool-icon">&#x1f4cb;</div>
+    <h3>Custom Page</h3>
+    <div class="desc">Build anything</div>
+  </div>
+</div>
+
+<div class="quick-create">
+  <h3>Quick Create</h3>
+  <div class="qc-row">
+    <input type="text" class="qc-input" id="qc-input" placeholder="What do you want to make?" />
+    <button class="qc-btn" onclick="quickCreate()">Go</button>
+  </div>
+  <div class="suggestions">
+    <button class="sug" onclick="fillSug(this)">Instagram post about our new product line</button>
+    <button class="sug" onclick="fillSug(this)">Thank you email for a completed job</button>
+    <button class="sug" onclick="fillSug(this)">Blog post about our services</button>
+  </div>
+</div>
+
+<script>
+function quickCreate() {
+  var input = document.getElementById('qc-input');
+  var text = input.value.trim();
+  if (!text) return;
+  speak('Create this for me: ' + text);
+  input.value = '';
+}
+
+function fillSug(btn) {
+  document.getElementById('qc-input').value = btn.textContent;
+  quickCreate();
+}
+
+// Enter key submits
+document.getElementById('qc-input').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') quickCreate();
+});
+</script>
+</body>
+</html>

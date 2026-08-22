@@ -1,0 +1,3275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chart Builder</title>
+<script src="https://cdn.jsdelivr.net/npm/panzoom@9.4.3/dist/panzoom.min.js"></script>
+<style>
+  :root {
+    --bg: #050608;
+    --panel: rgba(16,19,28,0.94);
+    --panel-2: #1d212c;
+    --line: #2a2f3d;
+    --text: #e8eaf0;
+    --muted: #9aa1b3;
+    --accent: #3b82f6;
+    --accent-2: #60a5fa;
+    --pick: #10b981;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; overflow: hidden; user-select: none; }
+  #stage-container { position: fixed; inset: 0; overflow: hidden; cursor: grab; background:
+    repeating-linear-gradient(45deg,
+      rgba(248, 113, 113, 0.10) 0,
+      rgba(248, 113, 113, 0.10) 14px,
+      transparent 14px,
+      transparent 28px),
+    radial-gradient(circle at 20% 20%, #0d1218 0%, #050608 60%),
+    radial-gradient(circle at 80% 80%, #0d1018 0%, #050608 60%); }
+  #stage-container.cursor-add { cursor: crosshair; }
+  #stage-container.cursor-connect { cursor: cell; }
+  #stage-container.cursor-area { cursor: crosshair; }
+  #stage-container:active { cursor: grabbing; }
+  /* ───── Area / Group regions — semi-transparent labelled rectangles drawn
+     BEHIND nodes + edges so the chart can become a map of multiple flows. */
+  .area {
+    position: absolute;
+    border-radius: 14px;
+    border: 3px solid rgba(96,165,250,0.85);
+    background: rgba(59,130,246,0.08);
+    box-sizing: border-box;
+    cursor: move;
+    user-select: none;
+    -webkit-user-select: none;
+    z-index: 0;  /* behind nodes (default z-index auto sits above) */
+  }
+  .area:hover { box-shadow: 0 0 0 2px rgba(59,130,246,0.35); }
+  .area.selected { box-shadow: 0 0 0 4px rgba(16,185,129,0.55); }
+  .area[data-color="default"] { background: rgba(60, 70, 90, 0.08);    border-color: rgba(130, 145, 170, 0.9); }
+  .area[data-color="blue"]    { background: rgba(59, 130, 246, 0.08);  border-color: rgba(96, 165, 250, 0.95); }
+  .area[data-color="green"]   { background: rgba(16, 185, 129, 0.08);  border-color: rgba(52, 211, 153, 0.95); }
+  .area[data-color="orange"]  { background: rgba(234, 88, 12, 0.08);   border-color: rgba(251, 146, 60, 0.95); }
+  .area[data-color="red"]     { background: rgba(239, 68, 68, 0.08);   border-color: rgba(248, 113, 113, 0.95); }
+  .area[data-color="yellow"]  { background: rgba(234, 179, 8, 0.08);   border-color: rgba(253, 224, 71, 1.0); }
+  .area[data-color="purple"]  { background: rgba(168, 85, 247, 0.08);  border-color: rgba(196, 132, 252, 0.95); }
+  .area-title {
+    position: absolute; bottom: 100%; left: 0; right: 0;
+    margin-bottom: 8px;
+    color: #fff; font-weight: 700; line-height: 1.1;
+    text-align: center;
+    text-shadow: 0 2px 12px rgba(0,0,0,0.7), 0 0 2px rgba(0,0,0,0.6);
+    pointer-events: none; user-select: none;
+    white-space: nowrap; overflow: hidden;
+  }
+  .area.editing { cursor: text; outline: 2px dashed var(--warn); outline-offset: 3px; }
+  .area.editing .area-title { pointer-events: auto; user-select: text; -webkit-user-select: text; }
+  .area-delete {
+    position: absolute; top: -14px; right: -14px;
+    width: 30px; height: 30px; border-radius: 50%;
+    background: var(--danger); color: #fff; border: 2px solid var(--bg);
+    display: none; align-items: center; justify-content: center;
+    font-size: 18px; line-height: 1; cursor: pointer; font-weight: bold;
+  }
+  .area.selected .area-delete { display: flex; }
+  /* Lock button — sits left of the delete X. Locked areas can't be moved or
+     resized; can still be renamed, recolored, deleted (via the X). */
+  .area-lock {
+    position: absolute; top: -14px; right: 22px;
+    width: 30px; height: 30px; border-radius: 50%;
+    background: var(--panel); color: var(--text); border: 2px solid var(--line);
+    display: none; align-items: center; justify-content: center;
+    font-size: 14px; line-height: 1; cursor: pointer;
+  }
+  .area.selected .area-lock { display: flex; }
+  .area.locked .area-lock { display: flex; background: var(--warn); color: #0b1220; border-color: var(--warn); }
+  .area.locked { cursor: default; }
+  .area.locked:hover { box-shadow: none; }
+  .area.locked.selected .area-resize { display: none; }
+  /* Menu button — opens the area actions popup. Sits left of the lock. */
+  .area-menu {
+    position: absolute; top: -14px; right: 58px;
+    width: 30px; height: 30px; border-radius: 50%;
+    background: var(--panel); color: var(--text); border: 2px solid var(--line);
+    display: none; align-items: center; justify-content: center;
+    font-size: 18px; line-height: 1; cursor: pointer; font-weight: bold;
+  }
+  .area.selected .area-menu { display: flex; }
+  .area-menu-panel {
+    /* Fixed-positioned so it escapes the area's stacking context (z-index:0)
+       and renders above every other area + node on the canvas. */
+    position: fixed; top: 0; left: 0;
+    min-width: 180px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 6px; z-index: 5000;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.55);
+    display: none;
+  }
+  .area-menu-panel.show { display: block; }
+  .area-menu-item {
+    padding: 8px 12px; border-radius: 6px; cursor: pointer;
+    font-size: 13px; color: var(--text);
+    display: flex; align-items: center; gap: 10px;
+  }
+  .area-menu-item:hover { background: var(--panel-2); }
+  .area-menu-item.disabled { opacity: 0.4; cursor: default; }
+  .area-menu-item.disabled:hover { background: transparent; }
+  .area-resize {
+    position: absolute; bottom: -10px; right: -10px;
+    width: 20px; height: 20px; border-radius: 50%;
+    background: var(--accent); border: 3px solid var(--panel);
+    display: none; cursor: nwse-resize;
+  }
+  .area.selected .area-resize { display: block; }
+  #stage { position: relative; width: 24000px; height: 16000px;
+    background: #0a0d12; /* solid fill so the dead-zone hatched bg below is fully hidden inside the safe area */
+    box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.55), 0 0 40px rgba(248, 113, 113, 0.15);
+  }
+  #stage::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(96,165,250,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(96,165,250,0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+  }
+  /* Faint center crosshair — marker for the middle of the world map. */
+  #stage::after {
+    content: '';
+    position: absolute;
+    left: 50%; top: 50%;
+    width: 240px; height: 240px;
+    margin: -120px 0 0 -120px;
+    background:
+      linear-gradient(rgba(96,165,250,0.35), rgba(96,165,250,0.35)) no-repeat center / 4px 240px,
+      linear-gradient(rgba(96,165,250,0.35), rgba(96,165,250,0.35)) no-repeat center / 240px 4px;
+    pointer-events: none;
+    z-index: 0;
+  }
+  #edges-layer { position: absolute; top: 0; left: 0; width: 24000px; height: 16000px; pointer-events: none; }
+  .edge-path { stroke: var(--accent-2); stroke-width: 2.5; fill: none; opacity: 0.7; transition: opacity 0.15s; }
+  .edge-path.selected { stroke: var(--pick); opacity: 1; stroke-width: 3.5; }
+  .edge-label { fill: var(--accent-2); font-size: 14px; font-family: inherit; opacity: 0.9; cursor: pointer; pointer-events: auto; }
+  .edge-label:hover { fill: var(--text); }
+  .edge-hitbox { stroke: transparent; stroke-width: 14; fill: none; pointer-events: auto; cursor: pointer; }
+  /* Nodes */
+  .node {
+    position: absolute;
+    background: linear-gradient(145deg, #161922 0%, #1a1d28 100%);
+    border: 2px solid var(--line);
+    border-radius: 10px;
+    padding: 24px 36px;
+    min-width: 140px;
+    min-height: 56px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.4;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.4);
+    cursor: move;
+    transition: border-color 0.15s, box-shadow 0.15s;
+    /* user-select:none so mousedown drag isn't hijacked by browser text-selection.
+       Switched to 'text' only during inline-edit mode (.node.editing). */
+    user-select: none;
+    -webkit-user-select: none;
+    word-break: break-word;
+    white-space: pre-wrap;
+    max-width: 320px;
+  }
+  .node:hover { border-color: var(--accent); box-shadow: 0 8px 28px rgba(59,130,246,0.25); }
+  .node.selected { border-color: var(--pick); box-shadow: 0 8px 32px rgba(16,185,129,0.45); }
+  .node.editing { cursor: text; outline: 2px dashed var(--warn); outline-offset: 2px;
+                  user-select: text; -webkit-user-select: text; }
+  .node.connect-source { border-color: var(--warn); box-shadow: 0 0 0 3px rgba(245,158,11,0.3); }
+  .node[data-shape="rect"] { border-radius: 4px; }
+  .node[data-shape="round"] { border-radius: 999px; padding: 24px 48px; }
+  .node[data-shape="circle"] { border-radius: 50%; min-width: 110px; min-height: 110px; padding: 16px; aspect-ratio: 1; }
+  .node[data-color="blue"] { background: linear-gradient(145deg, #1e3a8a 0%, #1e40af 100%); border-color: #3b82f6; }
+  .node[data-color="green"] { background: linear-gradient(145deg, #14532d 0%, #166534 100%); border-color: #10b981; }
+  .node[data-color="orange"] { background: linear-gradient(145deg, #7c2d12 0%, #9a3412 100%); border-color: #ea580c; }
+  .node[data-color="red"] { background: linear-gradient(145deg, #7f1d1d 0%, #991b1b 100%); border-color: #ef4444; }
+  .node[data-color="yellow"] { background: linear-gradient(145deg, #ca8a04 0%, #eab308 100%); border-color: #fde047; color: #0b1220; }
+  .node[data-color="purple"] { background: linear-gradient(145deg, #581c87 0%, #6b21a8 100%); border-color: #a855f7; }
+  /* Hover note preview — floating overlay above everything, never part of the chart.
+     Sized to its content (single line) up to a max width then wraps. */
+  #node-note-tooltip {
+    position: fixed; z-index: 4000;
+    display: none;
+    min-width: 260px;             /* consistency — no more sliver-thin previews */
+    max-width: 420px;
+    max-height: 60vh;             /* tall notes scroll instead of running off-screen */
+    overflow-y: auto;
+    padding: 10px 14px;
+    background: rgba(18, 22, 30, 0.97);
+    border: 1px solid var(--accent);
+    border-radius: 10px;
+    color: var(--text);
+    font-size: 13px; line-height: 1.45;
+    word-wrap: break-word;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.55);
+    pointer-events: auto;         /* lets the mouse enter to scroll (hover-bridge keeps it open) */
+    transform: translateX(-50%);
+  }
+  #node-note-tooltip.show { display: block; }
+  /* Tooltip header — n## + status icon + label, so you know which node even
+     when hovering a tiny node zoomed out. */
+  #node-note-tooltip .tip-head {
+    display: flex; align-items: center; gap: 7px;
+    margin: -2px -4px 8px; padding-bottom: 6px;
+    border-bottom: 1px solid var(--line);
+    position: sticky; top: -10px; background: rgba(18,22,30,0.99);
+  }
+  #node-note-tooltip .tip-id {
+    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    font-size: 14px; font-weight: 700; color: var(--accent); flex: none;
+  }
+  #node-note-tooltip .tip-ico { font-size: 14px; flex: none; line-height: 1; }
+  #node-note-tooltip .tip-label { font-size: 11px; color: var(--muted);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #node-note-tooltip .tip-body { white-space: pre-wrap; }
+  /* Popup border matches the node's status (both the hover tooltip and the
+     click-open notes pane). Colors mirror the node status rings. */
+  #node-note-tooltip[data-status="planned"],   #notes-pane[data-status="planned"]   { border-color: #94a3b8; }
+  #node-note-tooltip[data-status="live"],      #notes-pane[data-status="live"]      { border-color: #10b981; }
+  #node-note-tooltip[data-status="monitored"], #notes-pane[data-status="monitored"] { border-color: #f59e0b; }
+  #node-note-tooltip[data-status="sleep"],     #notes-pane[data-status="sleep"]     { border-color: #64748b; }
+  #node-note-tooltip[data-status="issue"],     #notes-pane[data-status="issue"]     { border-color: #ef4444;
+    box-shadow: 0 10px 28px rgba(239,68,68,0.35); }
+  /* Node has-notes indicator dot */
+  .node.has-notes::before {
+    content: '';
+    position: absolute;
+    top: 6px; left: 6px;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--warn);
+    box-shadow: 0 0 0 2px var(--bg);
+  }
+  /* Host-controlled stable name badge — top-left corner of node.
+     Distinct from .node-text (the editable label) — this is a system tag
+     written via JSON edit only, not editable in the UI. */
+  .node-system-label {
+    position: absolute;
+    top: 4px;
+    left: 18px; /* clears the .has-notes dot (8px wide @ left:6px) */
+    max-width: calc(100% - 24px);
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: rgba(15, 23, 42, 0.72);
+    color: #93c5fd; /* muted blue, distinct from .node-text white */
+    border: 1px solid rgba(147, 197, 253, 0.35);
+    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    font-size: 10px;
+    line-height: 1.2;
+    letter-spacing: 0.2px;
+    pointer-events: none;
+    user-select: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    z-index: 2;
+  }
+  /* Yellow-colored nodes have a dark text color — invert badge contrast */
+  .node[data-color="yellow"] .node-system-label {
+    background: rgba(15, 23, 42, 0.82);
+    color: #bfdbfe;
+  }
+  /* Round/pill nodes have larger horizontal padding — keep badge inset */
+  .node[data-shape="round"] .node-system-label { left: 24px; top: 6px; }
+  /* Nudge node-text down a touch when a system_label is shown so the badge
+     doesn't visually overlap a single-line label that hugs the top. */
+  .node.has-system-label { padding-top: 28px; }
+  /* ── STATUS CHANNEL — independent of fill color ──────────────────────
+     Fill color = CATEGORY (what the node is). Status = LIFECYCLE:
+       📋 planned (grey dashed) · ✅ live (green solid) · 🔎 monitored (amber double).
+     Drawn as a ring on ::after so it survives :hover/.selected (which both
+     repaint the node's own border) and scales with the node → readable from
+     far. The corner icon (.node-status-icon) reads up close. Nodes with NO
+     data-status render exactly as before (neutral). Set via node.status in
+     the data; manual now, telemetry-driven later (cockpit north-star). */
+  .node[data-status]::after {
+    content: '';
+    position: absolute;
+    inset: -5px;
+    border-radius: 15px;            /* node radius 10 + inset 5 */
+    pointer-events: none;
+    z-index: 1;
+  }
+  .node[data-shape="round"][data-status]::after  { border-radius: 999px; }
+  .node[data-shape="circle"][data-status]::after { border-radius: 50%; inset: -6px; }
+  .node[data-status="planned"]::after   { border: 3px dashed #94a3b8; opacity: 0.85; }
+  .node[data-status="live"]::after      { border: 3px solid #10b981; }
+  .node[data-status="monitored"]::after { border: 4px double #f59e0b;
+    box-shadow: 0 0 12px rgba(245,158,11,0.55);
+    animation: status-pulse 2.2s ease-in-out infinite; }
+  @keyframes status-pulse {
+    0%,100% { box-shadow: 0 0 6px rgba(245,158,11,0.30); }
+    50%     { box-shadow: 0 0 18px rgba(245,158,11,0.75); }
+  }
+  /* Status also tints the node BACKGROUND (not just the ring) so the state
+     reads at a glance, even before you notice the border. Defined after the
+     category-color rules so it wins. */
+  .node[data-status="planned"]   { background: linear-gradient(145deg, #334155 0%, #475569 100%); }
+  .node[data-status="live"]      { background: linear-gradient(145deg, #14532d 0%, #166534 100%); }
+  .node[data-status="monitored"] { background: linear-gradient(145deg, #78350f 0%, #92400e 100%); }
+  /* SLEEP — suspended / idle (healthy, will wake on demand). Calm + dimmed,
+     NOT alarming — sleeping is normal, distinct from down. */
+  .node[data-status="sleep"] { background: linear-gradient(145deg, #1e293b 0%, #334155 100%); opacity: 0.72; }
+  .node[data-status="sleep"]::after { border: 3px dotted #64748b; }
+  /* ISSUE — a live problem (down / broken / errored). Unlike the lifecycle
+     states this OVERRIDES the category fill color: the whole node goes red and
+     blinks so it screams from any zoom. ⚠️ corner icon confirms up close. */
+  .node[data-status="issue"] {
+    background: linear-gradient(145deg, #7f1d1d 0%, #b91c1c 100%) !important;
+    border-color: #ef4444 !important;
+    animation: status-issue-blink 1s steps(1, end) infinite;
+  }
+  .node[data-status="issue"]::after {
+    border: 3px solid #ef4444;
+    animation: status-issue-ring 1s ease-in-out infinite;
+  }
+  @keyframes status-issue-blink {
+    0%, 100% { filter: none; }
+    50%      { filter: brightness(1.55); }
+  }
+  @keyframes status-issue-ring {
+    0%, 100% { box-shadow: 0 0 6px rgba(239,68,68,0.40); opacity: 1; }
+    50%      { box-shadow: 0 0 22px rgba(239,68,68,0.95); opacity: 0.5; }
+  }
+  /* Corner status icon — top-RIGHT, mirrors the n## badge in the top-left. */
+  .node-status-icon {
+    position: absolute;
+    top: -11px; right: -11px;
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    background: rgba(15, 23, 42, 0.92);
+    border: 2px solid var(--bg);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; line-height: 1;
+    pointer-events: none; user-select: none;
+    z-index: 3;
+  }
+  /* ── Status legend — fixed, bottom-left, decodes the border treatments ── */
+  #status-legend {
+    position: fixed;
+    left: 12px; bottom: 12px;
+    z-index: 1500;
+    background: rgba(18, 22, 30, 0.92);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 8px 10px;
+    font-size: 11px; line-height: 1.5;
+    color: var(--text);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    pointer-events: none;
+    max-width: 210px;
+  }
+  #status-legend .leg-title { font-weight: 700; font-size: 10px; letter-spacing: 0.4px;
+    text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+  #status-legend .leg-row { display: flex; align-items: center; gap: 7px; }
+  #status-legend .leg-swatch { width: 22px; height: 13px; border-radius: 3px; flex: 0 0 auto;
+    background: rgba(40,48,62,0.6); }
+  #status-legend .leg-swatch.planned   { border: 2px dashed #94a3b8; }
+  #status-legend .leg-swatch.live      { border: 2px solid #10b981; }
+  #status-legend .leg-swatch.monitored { border: 3px double #f59e0b; }
+  #status-legend .leg-swatch.issue { border: 2px solid #ef4444; background: rgba(185,28,28,0.55);
+    animation: status-issue-blink 1s steps(1, end) infinite; }
+  #status-legend .leg-swatch.sleep { border: 2px dotted #64748b; opacity: 0.7; }
+  @media (max-width: 760px) { #status-legend { display: none; } }
+  .node-delete {
+    position: absolute;
+    top: -10px;
+    right: -10px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--danger);
+    color: white;
+    border: 2px solid var(--bg);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+    font-weight: bold;
+  }
+  .node.selected .node-delete { display: flex; }
+  .node-notes-btn {
+    position: absolute;
+    top: -10px;
+    left: -10px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: white;
+    border: 2px solid var(--bg);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    line-height: 1;
+    cursor: pointer;
+    font-weight: bold;
+  }
+  .node.selected .node-notes-btn { display: flex; }
+  .node.has-notes .node-notes-btn { background: var(--warn); }
+  .node .node-handle {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--accent-2);
+    border: 2px solid var(--bg);
+    display: none;
+    cursor: cell;
+  }
+  .node.selected .node-handle { display: block; }
+  .node .node-handle.h-top { top: -8px; left: 50%; transform: translateX(-50%); }
+  .node .node-handle.h-right { right: -8px; top: 50%; transform: translateY(-50%); }
+  .node .node-handle.h-bottom { bottom: -8px; left: 50%; transform: translateX(-50%); }
+  .node .node-handle.h-left { left: -8px; top: 50%; transform: translateY(-50%); }
+
+  /* OVU clearances — host UI has chrome at top + bottom of the canvas iframe.
+     Bump these if OVU adjusts its layout. All fixed-position elements use these vars. */
+  :root {
+    --ovu-top-clearance: 30px;    /* small breathing room from top */
+    --ovu-bottom-clearance: 30px; /* small breathing room from bottom */
+    --ovu-side-clearance: 24px;   /* sides */
+  }
+  /* HUD — unified across desktop + mobile. Top stays minimal (project + ≡). Primary tools live in a floating bottom pill. */
+  #hud-top { position: fixed; top: var(--ovu-top-clearance); left: var(--ovu-side-clearance); right: var(--ovu-side-clearance); z-index: 1000; display: flex; gap: 15px; align-items: center; justify-content: space-between; pointer-events: none; flex-wrap: wrap; }
+  #hud-top > * { pointer-events: auto; }
+  /* Hide the inline desktop-only modes panel — modes now live in the bottom pill */
+  .panel.desktop-only { display: none; }
+  /* Hide the inline standalone Save button too — it's in the bottom pill */
+  .desktop-quick { display: none; }
+  /* Jump-to-node box — type an n## handle, Enter pans/zooms to it. */
+  .jump-box {
+    display: flex; align-items: center; gap: 6px;
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 999px; padding: 4px 10px; pointer-events: auto;
+  }
+  .jump-box input {
+    width: 78px; background: transparent; border: none; outline: none;
+    color: var(--accent); font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    font-size: 13px; letter-spacing: 0.3px;
+  }
+  .jump-box input::placeholder { color: var(--muted); }
+  .jump-box .jump-ico { font-size: 13px; color: var(--muted); pointer-events: none; }
+  /* Flash highlight when jump lands on a node. */
+  @keyframes jumpFlash {
+    0%,100% { box-shadow: 0 8px 32px rgba(16,185,129,0.0); }
+    30%     { box-shadow: 0 0 0 5px rgba(16,185,129,0.85), 0 8px 32px rgba(16,185,129,0.6); }
+  }
+  .node.jump-flash { animation: jumpFlash 1.5s ease-in-out; }
+  /* Bottom toolbar — floating pill, shown on BOTH desktop and mobile */
+  #hud-bottom {
+    display: flex; position: fixed; bottom: var(--ovu-bottom-clearance); left: 50%;
+    transform: translateX(-50%); z-index: 1000;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 999px;
+    padding: 10px 14px; gap: 10px;
+    backdrop-filter: blur(8px);
+    justify-content: center; align-items: center;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+  }
+  #hud-bottom .ctrl-btn { width: 46px; height: 46px; font-size: 20px; padding: 0; }
+  #hud-bottom .ctrl-btn::after { display: none; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; backdrop-filter: blur(8px); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  /* legacy class kept for backwards compat */
+  .desktop-only.heavy-panel { display: none; }
+  /* More menu button visible on BOTH desktop + mobile (used to be mobile-only) */
+  .more-menu-btn {
+    display: flex; width: 44px; height: 44px; border-radius: 50%;
+    background: var(--panel); border: 1px solid var(--line);
+    color: var(--text); cursor: pointer;
+    align-items: center; justify-content: center;
+    font-size: 20px; font-weight: 600;
+    backdrop-filter: blur(8px);
+    transition: border-color 0.2s, color 0.2s;
+  }
+  .more-menu-btn:hover { border-color: var(--accent); color: var(--accent); }
+  /* More drawer — slide-in from right on desktop, bottom sheet on mobile */
+  .more-menu {
+    display: none; position: fixed; top: calc(var(--ovu-top-clearance) + 68px); right: var(--ovu-side-clearance); z-index: 1100;
+    min-width: 240px; max-width: 320px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    padding: 12px; backdrop-filter: blur(12px);
+    flex-direction: column; gap: 4px;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+  }
+  .more-menu.show { display: flex; }
+  .more-menu .ctrl-btn {
+    width: 100%; height: 40px; border-radius: 8px;
+    justify-content: flex-start; padding: 0 14px;
+    font-size: 13px; font-weight: 500;
+  }
+  .more-menu .menu-section {
+    color: var(--muted); font-size: 10px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.08em;
+    padding: 10px 14px 4px;
+  }
+  .more-menu .divider { width: 100%; height: 1px; background: var(--line); margin: 6px 0; }
+  /* Help panel collapsed by default everywhere (desktop + mobile). Toggle via floating ? button. */
+  #help-panel { display: none; }
+  .help-toggle {
+    display: flex; position: fixed; bottom: var(--ovu-bottom-clearance); left: var(--ovu-side-clearance); z-index: 1001;
+    width: 38px; height: 38px; border-radius: 50%;
+    background: var(--panel); border: 1px solid var(--line);
+    color: var(--text); cursor: pointer;
+    align-items: center; justify-content: center;
+    font-size: 16px; font-weight: 600;
+    backdrop-filter: blur(8px);
+  }
+  .help-toggle:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Quick-edit bar — appears above the bottom toolbar pill when a node is selected.
+     Lets you change color + shape + size without diving into the ≡ menu. */
+  #quick-edit {
+    display: none; position: fixed; bottom: calc(var(--ovu-bottom-clearance) + 72px); left: 50%;
+    transform: translateX(-50%); z-index: 1001;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 999px;
+    padding: 8px 14px; backdrop-filter: blur(8px);
+    gap: 8px; align-items: center;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+  }
+  body.has-selection #quick-edit { display: flex; }
+  /* Areas are always rectangles — hide shape buttons when an area is selected. */
+  body.area-selected #quick-edit .qe-shape,
+  body.area-selected #quick-edit .qe-sep { display: none; }
+  #quick-edit .qe-swatch {
+    width: 26px; height: 26px; border-radius: 50%;
+    cursor: pointer; border: 2px solid transparent;
+    transition: border-color 0.15s, transform 0.15s;
+  }
+  #quick-edit .qe-swatch:hover { transform: scale(1.1); }
+  #quick-edit .qe-swatch.active { border-color: white; }
+  #quick-edit .qe-swatch[data-color="default"] { background: linear-gradient(145deg, #161922 0%, #1a1d28 100%); border-color: #2a2f3d; }
+  #quick-edit .qe-swatch[data-color="blue"]    { background: linear-gradient(145deg, #1e3a8a 0%, #1e40af 100%); }
+  #quick-edit .qe-swatch[data-color="green"]   { background: linear-gradient(145deg, #14532d 0%, #166534 100%); }
+  #quick-edit .qe-swatch[data-color="orange"]  { background: linear-gradient(145deg, #7c2d12 0%, #9a3412 100%); }
+  #quick-edit .qe-swatch[data-color="red"]     { background: linear-gradient(145deg, #7f1d1d 0%, #991b1b 100%); }
+  #quick-edit .qe-swatch[data-color="yellow"]  { background: linear-gradient(145deg, #ca8a04 0%, #eab308 100%); }
+  #quick-edit .qe-swatch[data-color="purple"]  { background: linear-gradient(145deg, #581c87 0%, #6b21a8 100%); }
+  #quick-edit .qe-sep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
+  #quick-edit .qe-shape {
+    width: 30px; height: 26px; border-radius: 6px;
+    background: transparent; border: 1.5px solid var(--line); color: var(--text);
+    cursor: pointer; font-size: 11px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #quick-edit .qe-shape[data-shape="round"] { border-radius: 999px; }
+  #quick-edit .qe-shape[data-shape="circle"] { border-radius: 50%; width: 26px; }
+  #quick-edit .qe-shape:hover { border-color: var(--accent); }
+  #quick-edit .qe-shape.active { border-color: var(--accent); background: rgba(59,130,246,0.15); }
+  /* Resize handle on selected nodes — drag to resize freely, Shift to lock aspect */
+  .node .resize-handle {
+    display: none;
+    position: absolute; bottom: -7px; right: -7px;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid var(--panel);
+    cursor: nwse-resize;
+    z-index: 5;
+  }
+  .node.selected .resize-handle { display: block; }
+  /* When shown (via toggleHelp() JS), the help-panel positions itself above the toggle button */
+  #help-panel.shown { display: flex; position: fixed; bottom: calc(var(--ovu-bottom-clearance) + 50px); left: var(--ovu-side-clearance); max-width: 380px; flex-direction: column; padding: 18px 22px; }
+  .panel h1 { font-size: 14px; font-weight: 600; margin: 0; color: var(--text); letter-spacing: -0.01em; display: flex; align-items: center; gap: 10px; }
+  .panel h1 .project-pill {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--pick);
+    background: rgba(16,185,129,0.12);
+    border: 1px solid rgba(16,185,129,0.3);
+    padding: 3px 10px;
+    border-radius: 999px;
+  }
+  .panel h1 .project-pill.empty {
+    color: var(--muted);
+    background: rgba(154,161,179,0.08);
+    border-color: rgba(154,161,179,0.2);
+  }
+  .save-status {
+    font-size: 11px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    min-width: 90px;
+    transition: color 0.3s;
+  }
+  .save-status.saving { color: var(--warn); }
+  .save-status.saved { color: var(--pick); }
+  .save-status.dirty { color: var(--muted); }
+  /* Circle icon buttons — unified across desktop + mobile */
+  .ctrl-btn {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    font-size: 17px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.15s;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    position: relative;
+  }
+  .ctrl-btn:hover { background: #2a2f3d; border-color: var(--accent); transform: translateY(-1px); }
+  .ctrl-btn:active { transform: translateY(0); }
+  .ctrl-btn.active { background: var(--accent); border-color: var(--accent); color: white; }
+  .ctrl-btn.primary { background: #1e3a8a; border-color: var(--accent); }
+  .ctrl-btn.danger { background: #7f1d1d; border-color: var(--danger); }
+  .ctrl-btn.danger:hover { background: var(--danger); }
+  /* Tooltip on hover (desktop only — touch doesn't trigger hover) */
+  .ctrl-btn[title]::after {
+    content: attr(title);
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(5,6,8,0.95);
+    color: var(--text);
+    border: 1px solid var(--line);
+    padding: 5px 10px;
+    border-radius: 5px;
+    font-size: 11px;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.12s 0.4s;
+    z-index: 2000;
+  }
+  .ctrl-btn[title]:hover::after { opacity: 1; }
+  /* Inspector + picker + export-modal "action" buttons keep pill shape — re-style internally */
+  .picker .ctrl-btn, #export-modal .ctrl-btn, .more-menu .ctrl-btn {
+    border-radius: 8px;
+    width: auto;
+    height: auto;
+    padding: 10px 16px;
+    font-size: 12px;
+  }
+  .picker .ctrl-btn::after, #export-modal .ctrl-btn::after, .more-menu .ctrl-btn::after { display: none; }
+  .divider { width: 1px; height: 28px; background: var(--line); }
+  #zoom-indicator { font-variant-numeric: tabular-nums; min-width: 50px; text-align: right; font-size: 12px; color: var(--accent-2); font-weight: 600; }
+
+  /* Project picker popup (inline, no native prompt) */
+  .picker {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 10px;
+    min-width: 280px;
+    max-width: 380px;
+    max-height: 60vh;
+    overflow-y: auto;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    display: none;
+    z-index: 1100;
+  }
+  .picker.show { display: block; }
+  /* Variant: pop UP not DOWN — used when the trigger lives in the bottom HUD */
+  .picker.popup-up { top: auto; bottom: calc(100% + 8px); left: auto; right: 0; }
+  .picker .picker-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--text);
+  }
+  .picker .picker-row:hover { background: var(--panel-2); }
+  .picker .picker-row .meta { color: var(--muted); font-size: 11px; margin-left: auto; }
+  .picker .picker-row .toggle-versions {
+    color: var(--accent-2);
+    font-size: 11px;
+    cursor: pointer;
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  .picker .picker-row .toggle-versions:hover { background: rgba(96,165,250,0.15); }
+  .picker .versions { padding-left: 22px; display: none; }
+  .picker .versions.show { display: block; }
+  .picker .version-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .picker .version-row:hover { background: var(--panel-2); color: var(--text); }
+  .picker .version-row.current { color: var(--pick); }
+  .picker input.new-name {
+    width: 100%;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 12px;
+    font-family: inherit;
+    margin-bottom: 6px;
+  }
+  .picker .sep { height: 1px; background: var(--line); margin: 8px 0; }
+  .picker .picker-empty { color: var(--muted); font-size: 12px; padding: 10px; text-align: center; }
+  .picker-wrap { position: relative; }
+
+  /* Inspector — hidden by default everywhere. Only opened via More menu → Edit selected node. */
+  #inspector {
+    position: fixed; top: calc(var(--ovu-top-clearance) + 90px); right: var(--ovu-side-clearance); z-index: 1000;
+    width: 320px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 26px;
+    backdrop-filter: blur(8px);
+    display: none !important;
+  }
+  #inspector.open { display: block !important; }
+  /* No info corner button — Inspector accessible only via More menu */
+  .node-info-btn { display: none !important; }
+  #inspector h3 { font-size: 13px; margin: 0 0 14px; color: var(--text); font-weight: 600; }
+  #inspector .field { margin-bottom: 18px; }
+  #inspector .field-label { font-size: 11px; color: var(--muted); margin-bottom: 6px; display: block; }
+  #inspector .swatch-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  #inspector .swatch {
+    width: 32px; height: 32px;
+    border-radius: 6px;
+    border: 2px solid transparent;
+    cursor: pointer;
+  }
+  #inspector .swatch.active { border-color: white; }
+  #inspector .swatch[data-color="default"] { background: linear-gradient(145deg, #161922 0%, #1a1d28 100%); }
+  #inspector .swatch[data-color="blue"] { background: linear-gradient(145deg, #1e3a8a 0%, #1e40af 100%); }
+  #inspector .swatch[data-color="green"] { background: linear-gradient(145deg, #14532d 0%, #166534 100%); }
+  #inspector .swatch[data-color="orange"] { background: linear-gradient(145deg, #7c2d12 0%, #9a3412 100%); }
+  #inspector .swatch[data-color="red"] { background: linear-gradient(145deg, #7f1d1d 0%, #991b1b 100%); }
+  #inspector .swatch[data-color="yellow"] { background: linear-gradient(145deg, #ca8a04 0%, #eab308 100%); }
+  #inspector .swatch[data-color="purple"] { background: linear-gradient(145deg, #581c87 0%, #6b21a8 100%); }
+  #inspector .shape-row { display: flex; gap: 8px; }
+  #inspector .shape-btn {
+    flex: 1;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 8px;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  #inspector .shape-btn.active { border-color: var(--accent); background: rgba(59,130,246,0.15); }
+  #inspector textarea {
+    width: 100%;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 10px;
+    font-size: 12px;
+    font-family: inherit;
+    resize: vertical;
+    min-height: 70px;
+  }
+
+  /* Notes pane (per-node, floating) */
+  #notes-pane {
+    position: fixed;
+    bottom: calc(var(--ovu-bottom-clearance) + 120px); /* clears bottom toolbar + quick-edit bar above OVU chrome */
+    right: var(--ovu-side-clearance);
+    width: 360px;
+    background: var(--panel);
+    border: 1px solid var(--warn);
+    border-radius: 12px;
+    padding: 18px 20px;
+    backdrop-filter: blur(8px);
+    z-index: 1000;
+    display: none;
+    box-shadow: 0 10px 32px rgba(245,158,11,0.25);
+  }
+  #notes-pane.dragover { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(59,130,246,0.3); }
+
+  /* File attachments list inside notes-pane */
+  #notes-files {
+    margin-top: 10px;
+    display: flex; flex-wrap: wrap; gap: 6px;
+    min-height: 28px;
+  }
+  #notes-files .file-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 8px 4px 6px;
+    background: var(--panel-2); border: 1px solid var(--line);
+    border-radius: 6px; font-size: 11px; color: var(--text);
+    max-width: 220px; cursor: pointer;
+    transition: border-color 0.15s;
+  }
+  #notes-files .file-chip:hover { border-color: var(--accent); }
+  #notes-files .file-chip .file-icon {
+    width: 20px; height: 20px; border-radius: 3px;
+    background: var(--line); display: flex; align-items: center; justify-content: center;
+    font-size: 11px; flex-shrink: 0;
+    background-size: cover; background-position: center;
+  }
+  #notes-files .file-chip .file-name {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    flex: 1; min-width: 0;
+  }
+  #notes-files .file-chip .file-x {
+    cursor: pointer; color: var(--muted); padding: 0 2px;
+    border-radius: 3px;
+  }
+  #notes-files .file-chip .file-x:hover { color: var(--text); background: rgba(255,255,255,0.08); }
+  #notes-files .file-hint {
+    color: var(--muted); font-size: 11px; padding: 6px;
+    border: 1px dashed var(--line); border-radius: 6px;
+    width: 100%; text-align: center;
+  }
+  #notes-pane.show { display: block; }
+  #notes-pane h3 { font-size: 13px; margin: 0 0 10px; color: var(--warn); display: flex; justify-content: space-between; align-items: center; }
+  #notes-pane .notes-head-wrap { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  /* Big n## handle on the notes popup — readable from a distance. */
+  #notes-pane .notes-id {
+    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    font-size: 20px; font-weight: 700; color: var(--accent);
+    letter-spacing: 0.5px; flex: none;
+  }
+  #notes-pane .notes-status-ico { font-size: 16px; flex: none; line-height: 1; }
+  #notes-pane #notes-node-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #notes-pane .close-x { cursor: pointer; color: var(--muted); padding: 0 4px; }
+  #notes-pane .close-x:hover { color: var(--text); }
+  #notes-pane textarea {
+    width: 100%;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 12px;
+    font-size: 13px;
+    font-family: inherit;
+    resize: vertical;
+    min-height: 120px;
+  }
+
+  /* Help panel */
+  #help-panel { position: fixed; bottom: 20px; left: 20px; z-index: 1000; max-width: 380px; flex-direction: column; padding: 18px 22px; }
+  #help-panel kbd { background: #2a2f3d; color: var(--text); padding: 1px 6px; border-radius: 3px; font-family: ui-monospace, monospace; font-size: 10px; border: 1px solid #3a3f4d; }
+  #help-panel .help-row { display: flex; justify-content: space-between; padding: 3px 0; font-size: 11px; color: var(--muted); gap: 14px; }
+  #help-panel .help-row strong { color: #cbd5e1; min-width: 80px; }
+
+  /* Mode toast */
+  #mode-toast {
+    position: fixed;
+    bottom: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1000;
+    background: var(--accent);
+    color: white;
+    padding: 10px 18px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: 0 6px 20px rgba(59,130,246,0.4);
+    opacity: 0;
+    transition: opacity 0.2s;
+    pointer-events: none;
+  }
+  #mode-toast.show { opacity: 1; }
+  #import-file { display: none; }
+  /* Export modal */
+  #export-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    background: rgba(0,0,0,0.7);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(4px);
+  }
+  #export-modal.show { display: flex; }
+  #export-modal .modal-content {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 24px;
+    width: 600px;
+    max-width: 90vw;
+    max-height: 80vh;
+    display: flex;
+    flex-direction: column;
+  }
+  #export-modal h2 { margin: 0 0 14px; font-size: 16px; }
+  #export-modal textarea {
+    flex: 1;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 12px;
+    font-family: ui-monospace, monospace;
+    font-size: 12px;
+    min-height: 240px;
+    margin-bottom: 14px;
+  }
+  #export-modal .modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
+
+  /* ──────── COMPACT (≤ 1100px — covers tablets + narrow desktops + phones) ──────── */
+  @media (max-width: 1100px) {
+    /* Top bar: collapsed — only project pill + status + hamburger */
+    #hud-top {
+      top: 15px; left: 15px; right: 15px;
+      gap: 12px;
+      flex-wrap: nowrap;
+    }
+    #hud-top .panel.desktop-only { display: none; }
+    #hud-top .panel-mini {
+      flex: 1;
+      padding: 10px 14px;
+      gap: 10px;
+      min-width: 0;
+    }
+    #hud-top .panel-mini h1 { font-size: 12px; }
+    #hud-top .panel-mini h1 .project-pill { font-size: 10px; padding: 2px 8px; }
+    #hud-top .panel-mini .save-status { font-size: 10px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .more-menu-btn {
+      display: flex;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      color: var(--text);
+      border-radius: 50%;
+      width: 40px; height: 40px;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      flex-shrink: 0;
+    }
+
+    /* Bottom toolbar — primary controls (works on tablet + phone + narrow desktop) */
+    #hud-bottom {
+      display: flex;
+      position: fixed;
+      bottom: 15px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1000;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 10px 14px;
+      gap: 10px;
+      backdrop-filter: blur(8px);
+      justify-content: center;
+    }
+    #hud-bottom .ctrl-btn {
+      width: 46px;
+      height: 46px;
+      font-size: 20px;
+      padding: 0;
+    }
+    /* Suppress the tooltip on mobile (touch can't hover) */
+    #hud-bottom .ctrl-btn::after { display: none; }
+
+    /* "More" drawer overlay */
+    .more-menu {
+      display: none;
+      position: fixed;
+      top: 80px;
+      right: 15px;
+      width: calc(100vw - 30px);
+      max-width: 340px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px;
+      z-index: 1500;
+      backdrop-filter: blur(8px);
+      flex-direction: column;
+      gap: 6px;
+      box-shadow: 0 10px 32px rgba(0,0,0,0.5);
+    }
+    .more-menu.show { display: flex; }
+    .more-menu .ctrl-btn {
+      width: 100%;
+      min-height: 44px;
+      justify-content: flex-start;
+      padding: 10px 14px;
+      font-size: 13px;
+    }
+    .more-menu .menu-section {
+      font-size: 10px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 4px 6px 2px;
+    }
+    .more-menu .divider { width: 100%; height: 1px; margin: 4px 0; }
+
+    /* Inspector becomes a bottom sheet when explicitly opened via (i) button */
+    #inspector {
+      top: auto; right: 15px; left: 15px;
+      bottom: 90px;
+      width: auto;
+      max-height: 55vh;
+      overflow-y: auto;
+      padding: 22px;
+    }
+    .node-info-btn { width: 32px; height: 32px; top: -14px; font-size: 14px; right: 26px; }
+    #inspector textarea { min-height: 50px; }
+
+    /* Notes also a bottom sheet on mobile */
+    #notes-pane {
+      bottom: 90px; left: 15px; right: 15px;
+      width: auto;
+      padding: 18px 20px;
+    }
+
+    /* Help → collapse to a floating ? button */
+    #help-panel { display: none; }
+    .help-toggle {
+      display: flex;
+      position: fixed;
+      bottom: 90px; left: 15px;
+      z-index: 999;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      color: var(--accent-2);
+      border-radius: 50%;
+      width: 44px; height: 44px;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      font-weight: 700;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+    }
+    .help-toggle.has-help-open #help-panel { display: flex; bottom: 145px; left: 15px; right: 15px; max-width: none; }
+
+    /* Pickers fill the screen on mobile */
+    .picker {
+      position: fixed;
+      top: 80px; left: 15px; right: 15px;
+      max-width: none;
+      min-width: 0;
+      max-height: 70vh;
+    }
+    .picker .picker-row { min-height: 44px; padding: 12px 14px; }
+    .picker .version-row { min-height: 36px; padding: 10px 12px; }
+    .picker input.new-name { min-height: 44px; font-size: 14px; }
+    .picker .ctrl-btn { min-height: 44px; font-size: 14px; }
+
+    /* Nodes: slightly bigger touch targets */
+    .node { padding: 22px 28px; min-height: 60px; font-size: 15px; }
+    .node[data-shape="round"] { padding: 22px 40px; }
+    .node-delete, .node-notes-btn { width: 32px; height: 32px; top: -14px; }
+    .node-delete { right: -14px; font-size: 18px; }
+    .node-notes-btn { left: -14px; font-size: 14px; }
+    .node .node-handle { width: 18px; height: 18px; }
+    .node .node-handle.h-top { top: -12px; }
+    .node .node-handle.h-bottom { bottom: -12px; }
+    .node .node-handle.h-left { left: -12px; }
+    .node .node-handle.h-right { right: -12px; }
+
+    /* Mode toast — lift above bottom toolbar */
+    #mode-toast { bottom: 90px; }
+    /* Edge labels bigger for touch */
+    .edge-label { font-size: 16px; }
+  }
+
+  /* ──────── VERY NARROW (≤ 440px) — phone portrait ──────── */
+  @media (max-width: 440px) {
+    #hud-bottom .ctrl-btn { width: 42px; height: 42px; font-size: 18px; }
+    #hud-bottom { padding: 8px 10px; gap: 8px; }
+    #hud-top .panel-mini h1 { font-size: 11px; }
+    #hud-top .panel-mini h1 .project-pill { display: none; }
+  }
+  /* ──────── Save-mode modal (major / minor chooser) ──────── */
+  .save-modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.55);
+    z-index: 9999;
+    align-items: center;
+    justify-content: center;
+  }
+  .save-modal.show { display: flex; }
+  .save-modal-card {
+    background: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 12px;
+    padding: 22px;
+    width: min(440px, 92vw);
+    box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+  }
+  .save-modal-card h3 {
+    margin: 0 0 8px;
+    color: #e2e8f0;
+    font-size: 17px;
+    font-weight: 600;
+  }
+  .save-modal-sub {
+    margin: 0 0 14px;
+    color: #94a3b8;
+    font-size: 12.5px;
+    line-height: 1.55;
+  }
+  .save-modal-current {
+    font-size: 11px;
+    color: #64748b;
+    margin-bottom: 14px;
+    padding: 6px 10px;
+    background: #1e293b;
+    border-radius: 6px;
+    display: inline-block;
+  }
+  .save-modal-btn {
+    width: 100%;
+    display: block;
+    padding: 14px 16px;
+    margin-bottom: 10px;
+    border: 1px solid #334155;
+    background: #1e293b;
+    color: #e2e8f0;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 14px;
+    text-align: left;
+    min-height: 44px;
+    transition: background 120ms;
+  }
+  .save-modal-btn.major {
+    border-color: #3b82f6;
+    background: #1d3a8a;
+    font-weight: 600;
+  }
+  .save-modal-btn.major:hover { background: #1e40af; }
+  .save-modal-btn.minor:hover { background: #334155; }
+  .save-modal-cancel {
+    width: 100%;
+    padding: 10px;
+    margin-top: 6px;
+    border: none;
+    background: transparent;
+    color: #94a3b8;
+    cursor: pointer;
+    font-size: 12.5px;
+  }
+  .save-modal-cancel:hover { color: #e2e8f0; }
+</style>
+</head>
+<body>
+
+<div id="hud-top">
+  <!-- Always visible: project + status (desktop + mobile) -->
+  <div class="panel panel-mini">
+    <h1>
+      Chart Builder
+      <span id="project-pill" class="project-pill empty">untitled</span>
+    </h1>
+    <span id="save-status" class="save-status">—</span>
+  </div>
+  <!-- Desktop-only: full toolbar (icon-only circles) -->
+  <div class="panel desktop-only">
+    <button class="ctrl-btn" id="mode-select" data-mode="select" title="Select (V)">👆</button>
+    <button class="ctrl-btn" id="mode-add" data-mode="add" title="Add node (N)">＋</button>
+    <button class="ctrl-btn" id="mode-connect" data-mode="connect" title="Connect (C)">↔</button>
+  </div>
+  <!-- Save picker — needs to stay live for Save shortcut + dropdown rendering -->
+  <div class="picker-wrap">
+    <button class="ctrl-btn primary desktop-quick" onclick="explicitSave()" title="Save (Cmd/Ctrl+S)">💾</button>
+    <div class="picker" id="picker-save"></div>
+  </div>
+  <!-- Jump-to-node — type a node handle (n34 / 34) + Enter to fly there -->
+  <div class="jump-box" title="Jump to a node by its n## handle">
+    <span class="jump-ico">⌖</span>
+    <input id="jump-input" type="text" placeholder="n## ↵" autocomplete="off" spellcheck="false"
+           onkeydown="event.stopPropagation(); if(event.key==='Enter'){ jumpToNode(this.value); }">
+  </div>
+  <!-- Hamburger (≡) — opens the consolidated drawer on both desktop AND mobile -->
+  <button class="more-menu-btn" onclick="toggleMoreMenu()" title="More" aria-label="More actions">≡</button>
+</div>
+
+<!-- Mobile-only: bottom toolbar with primary actions at thumb reach — icon-only circles -->
+<div id="hud-bottom">
+  <button class="ctrl-btn" id="mode-select-m" onclick="setMode('select')" title="Select">👆</button>
+  <button class="ctrl-btn" id="mode-add-m" onclick="setMode('add')" title="Add">＋</button>
+  <button class="ctrl-btn" id="mode-connect-m" onclick="setMode('connect')" title="Connect">↔</button>
+  <button class="ctrl-btn" id="mode-area-m" onclick="setMode('area')" title="Area / group" aria-label="Add area / group"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" ry="3" stroke-dasharray="3 3"/></svg></button>
+  <!-- Save button removed — autosave runs every 2s on a named chart, Cmd/Ctrl+S
+       still works, and "Save now" lives in the ≡ More menu. -->
+  <div class="picker-wrap">
+    <button class="ctrl-btn" onclick="togglePicker('load')" title="Open">📂</button>
+    <div class="picker popup-up" id="picker-load"></div>
+  </div>
+  <button class="ctrl-btn" onclick="pullLatest()" title="Sync">⟳</button>
+</div>
+
+<!-- Consolidated drawer — desktop + mobile -->
+<div class="more-menu" id="more-menu">
+  <div class="menu-section">File</div>
+  <button class="ctrl-btn" onclick="explicitSave(); closeMoreMenu()">💾 Save now</button>
+  <button class="ctrl-btn" onclick="closeMoreMenu(); togglePicker('load')">📂 Open saved chart</button>
+  <button class="ctrl-btn" onclick="pullLatest(); closeMoreMenu()">⟳ Sync latest (host turn)</button>
+  <button class="ctrl-btn danger" onclick="newChart(); closeMoreMenu()">✨ New chart</button>
+  <div class="divider"></div>
+  <div class="menu-section">View</div>
+  <button class="ctrl-btn" onclick="fit(); closeMoreMenu()">⊡ Fit all</button>
+  <button class="ctrl-btn" onclick="zoomBy(1.25); closeMoreMenu()">＋ Zoom in</button>
+  <button class="ctrl-btn" onclick="zoomBy(0.8); closeMoreMenu()">− Zoom out</button>
+  <span class="zoom-display" id="zoom-indicator-menu" style="font-size:11px;color:var(--muted);padding:0 14px;">100%</span>
+  <div class="divider"></div>
+  <div class="menu-section">Export / Import</div>
+  <button class="ctrl-btn" onclick="exportMermaid(); closeMoreMenu()">📊 Export Mermaid</button>
+  <button class="ctrl-btn" onclick="downloadJSON(); closeMoreMenu()">⬇ Download JSON</button>
+  <button class="ctrl-btn" onclick="document.getElementById('import-file').click(); closeMoreMenu()">⬆ Import JSON</button>
+  <div class="divider"></div>
+  <div class="menu-section">Selected node</div>
+  <button class="ctrl-btn" onclick="openInspectorMobile(state.selectedNode); closeMoreMenu()">⚙ Edit color/shape/text</button>
+  <div class="divider"></div>
+  <div class="menu-section">Help</div>
+  <button class="ctrl-btn" onclick="toggleHelp(); closeMoreMenu()">? Show shortcuts</button>
+</div>
+
+<!-- Mobile: floating help button -->
+<button class="help-toggle" onclick="toggleHelp()" title="Help">?</button>
+
+<!-- Status legend — decodes the node border treatments (the "from far" channel).
+     Fill color = category; border = lifecycle status. -->
+<div id="status-legend">
+  <div class="leg-title">Node status</div>
+  <div class="leg-row"><span class="leg-swatch planned"></span>📋 planned</div>
+  <div class="leg-row"><span class="leg-swatch live"></span>✅ live</div>
+  <div class="leg-row"><span class="leg-swatch monitored"></span>🔎 monitored</div>
+  <div class="leg-row"><span class="leg-swatch issue"></span>⚠️ issue / down</div>
+  <div class="leg-row"><span class="leg-swatch sleep"></span>💤 sleeping</div>
+  <div id="live-badge" style="margin-top:6px;padding-top:5px;border-top:1px solid var(--line);font-size:10px;color:var(--muted);">🛰 live: connecting…</div>
+</div>
+
+<div id="stage-container">
+  <div id="stage">
+    <svg id="edges-layer" viewBox="0 0 24000 16000" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arrow-end" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#60a5fa"/>
+        </marker>
+        <marker id="arrow-end-sel" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#10b981"/>
+        </marker>
+      </defs>
+    </svg>
+  </div>
+</div>
+
+<input type="file" id="import-file" accept=".json" onchange="importJSON(event)">
+
+<!-- Save mode modal — shown by explicitSave() / Cmd+S / project rename -->
+<div class="save-modal" id="save-major-minor-modal">
+  <div class="save-modal-card">
+    <h3>How do you want to save?</h3>
+    <p class="save-modal-sub">Pick a clean new <strong>version</strong> (major checkpoint) or just a <strong>sub-version</strong> (small step under the current version). Sub-versions are hidden under their major in the picker — keeps the version list tidy.</p>
+    <div class="save-modal-current" id="smm-current-label">currently on v1.0</div>
+    <button class="save-modal-btn major" onclick="saveAsMajor()" id="smm-major-btn">New version → v2.0</button>
+    <button class="save-modal-btn minor" onclick="saveAsMinor()" id="smm-minor-btn">Sub-version → v1.1</button>
+    <button class="save-modal-cancel" onclick="hideSaveModal()">Cancel (Esc)</button>
+  </div>
+</div>
+
+<div id="inspector">
+  <h3>Node properties</h3>
+  <div class="field">
+    <span class="field-label">Text</span>
+    <textarea id="ins-text" oninput="updateSelectedText(this.value)"></textarea>
+  </div>
+  <div class="field">
+    <span class="field-label">Color</span>
+    <div class="swatch-row" id="ins-colors">
+      <span class="swatch" data-color="default" onclick="updateSelectedColor('default')"></span>
+      <span class="swatch" data-color="blue" onclick="updateSelectedColor('blue')"></span>
+      <span class="swatch" data-color="green" onclick="updateSelectedColor('green')"></span>
+      <span class="swatch" data-color="orange" onclick="updateSelectedColor('orange')"></span>
+      <span class="swatch" data-color="red" onclick="updateSelectedColor('red')"></span>
+      <span class="swatch" data-color="yellow" onclick="updateSelectedColor('yellow')"></span>
+      <span class="swatch" data-color="purple" onclick="updateSelectedColor('purple')"></span>
+    </div>
+  </div>
+  <div class="field">
+    <span class="field-label">Shape</span>
+    <div class="shape-row" id="ins-shapes">
+      <button class="shape-btn" data-shape="default" onclick="updateSelectedShape('default')">Default</button>
+      <button class="shape-btn" data-shape="rect" onclick="updateSelectedShape('rect')">Rect</button>
+      <button class="shape-btn" data-shape="round" onclick="updateSelectedShape('round')">Round</button>
+    </div>
+  </div>
+</div>
+
+<div id="notes-pane">
+  <h3>
+    <span class="notes-head-wrap"><span id="notes-node-id" class="notes-id"></span><span id="notes-node-status" class="notes-status-ico"></span><span id="notes-node-label">Node notes</span></span>
+    <span class="close-x" onclick="closeNotes()">×</span>
+  </h3>
+  <textarea id="notes-text" placeholder="Free-form notes — drag files in to attach (images, videos, anything)" oninput="updateSelectedNotes(this.value)"></textarea>
+  <div id="notes-files"></div>
+</div>
+
+<div id="help-panel" class="panel">
+  <div class="help-row"><strong>Pan</strong><span>middle-drag · <kbd>↑↓←→</kbd></span></div>
+  <div class="help-row"><strong>Zoom</strong><span>mouse wheel · <kbd>+</kbd> <kbd>−</kbd></span></div>
+  <div class="help-row"><strong>Add</strong><span><kbd>N</kbd> then click empty space</span></div>
+  <div class="help-row"><strong>Connect</strong><span><kbd>C</kbd> click source then target</span></div>
+  <div class="help-row"><strong>Edit text</strong><span>double-click node</span></div>
+  <div class="help-row"><strong>Notes</strong><span>select node, click 📝 corner</span></div>
+  <div class="help-row"><strong>Delete</strong><span>select then <kbd>Del</kbd></span></div>
+  <div class="help-row"><strong>Sync latest</strong><span>⟳ button (host turn)</span></div>
+</div>
+
+<div id="mode-toast"></div>
+
+<!-- Quick-edit bar — only shown when a node is selected (body.has-selection) -->
+<div id="quick-edit" role="toolbar" aria-label="Quick edit selected node">
+  <div class="qe-swatch" data-color="default" onclick="quickSetColor('default')" title="Default"></div>
+  <div class="qe-swatch" data-color="blue"    onclick="quickSetColor('blue')"    title="Blue"></div>
+  <div class="qe-swatch" data-color="green"   onclick="quickSetColor('green')"   title="Green"></div>
+  <div class="qe-swatch" data-color="orange"  onclick="quickSetColor('orange')"  title="Orange"></div>
+  <div class="qe-swatch" data-color="red"     onclick="quickSetColor('red')"     title="Red"></div>
+  <div class="qe-swatch" data-color="yellow"  onclick="quickSetColor('yellow')"  title="Yellow"></div>
+  <div class="qe-swatch" data-color="purple"  onclick="quickSetColor('purple')"  title="Purple"></div>
+  <div class="qe-sep"></div>
+  <button class="qe-shape" data-shape="default" onclick="quickSetShape('default')" title="Rectangle">▭</button>
+  <button class="qe-shape" data-shape="round"   onclick="quickSetShape('round')"   title="Pill">⬭</button>
+  <button class="qe-shape" data-shape="circle"  onclick="quickSetShape('circle')"  title="Circle">◯</button>
+</div>
+<!-- (resize is a drag handle on the selected node — Shift to lock aspect — no button needed) -->
+
+
+<div id="node-note-tooltip"></div>
+
+<div id="export-modal">
+  <div class="modal-content">
+    <h2>Mermaid Export</h2>
+    <textarea id="export-textarea" readonly></textarea>
+    <div class="modal-actions">
+      <button class="ctrl-btn" onclick="copyMermaid()">Copy</button>
+      <button class="ctrl-btn primary" onclick="closeExport()">Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ───── State ─────
+  const state = {
+    nodes: new Map(),
+    edges: new Map(),
+    areas: new Map(),
+    nextNodeId: 1,
+    nextEdgeId: 1,
+    nextAreaId: 1,
+    mode: 'select',
+    connectSource: null,
+    selectedNode: null,
+    selectedEdge: null,
+    selectedArea: null,
+    notesOpenFor: null,
+    project: null,           // current project slug
+    version: null,           // display label: "major.minor" string for new schema, int for legacy
+    major: null,             // int (new schema only); null when on legacy version
+    minor: null,             // int (new schema only); null when on legacy version
+    dirty: false,
+    autoSaveTimer: null,
+    lastSavedAt: null,
+    projectIndex: null,      // {slug: {versions: [{filename,major,minor,version,sortKey}], legacyVersions: [{filename,version,sortKey}]}}
+  };
+
+  // ───── DOM refs ─────
+  const stage = document.getElementById('stage');
+  const stageContainer = document.getElementById('stage-container');
+  const edgesLayer = document.getElementById('edges-layer');
+  // zoom-indicator was removed from top bar in consolidation; menu copy is the live one
+  const indicator = document.getElementById('zoom-indicator') || document.getElementById('zoom-indicator-menu') || { textContent: '' };
+  const toast = document.getElementById('mode-toast');
+  const projectPill = document.getElementById('project-pill');
+  const saveStatus = document.getElementById('save-status');
+
+  // Status → corner icon. Keys are the only valid status values.
+  // planned/live/monitored = manual lifecycle maturity (saved on node.status).
+  // live/issue/sleep also arrive from the LIVE feed (monitoring) and override.
+  const STATUS_ICON = { planned: '📋', live: '✅', monitored: '🔎', issue: '⚠️', sleep: '💤' };
+
+  // LIVE status overlay — nodeId → status, sourced from the external monitoring
+  // feed (/uploads/system-status.json, written by system-map-status.py cron).
+  // Kept OUT of saved data on purpose: the map is *connected to* monitoring, it
+  // doesn't store status. Container goes down → feed flips → map recolors.
+  const liveStatus = new Map();
+  const LIVE_FEED_URL = '/uploads/system-status.json';
+  const LIVE_POLL_MS = 45000;
+
+  // ───── Panzoom ─────
+  const pz = panzoom(stage, {
+    bounds: false, maxZoom: 4, minZoom: 0.08,
+    smoothScroll: true, zoomDoubleClickSpeed: 1,
+    beforeMouseDown(e) {
+      if (e.target.closest('.node')) return true;
+      if (e.target.closest('.area')) return true;
+      if (e.target.closest('.picker')) return true;
+      if (state.mode === 'add' || state.mode === 'connect' || state.mode === 'area') return true;
+      return false;
+    },
+  });
+  pz.on('zoom', updateHUD);
+  pz.on('pan', updateHUD);
+  function updateHUD() {
+    indicator.textContent = Math.round(pz.getTransform().scale * 100) + '%';
+  }
+
+  function showToast(msg) {
+    toast.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => toast.classList.remove('show'), 1500);
+  }
+
+  function updateProjectPill() {
+    if (state.project) {
+      const verLabel = state.major != null ? `v${state.major}.${state.minor ?? 0}` : `v${state.version || 1}${state.major === null && state.version != null ? ' (legacy)' : ''}`;
+      projectPill.textContent = `${state.project} · ${verLabel}`;
+      projectPill.classList.remove('empty');
+    } else {
+      projectPill.textContent = 'untitled';
+      projectPill.classList.add('empty');
+    }
+  }
+  function setSaveStatus(state_str, label) {
+    saveStatus.className = 'save-status ' + state_str;
+    saveStatus.textContent = label;
+  }
+  updateProjectPill();
+  setSaveStatus('dirty', 'no project yet');
+
+  // ───── Mark dirty + trigger auto-save ─────
+  function markDirty() {
+    if (!state.project) { setSaveStatus('dirty', 'name to enable save'); state.dirty = true; return; }
+    state.dirty = true;
+    setSaveStatus('dirty', 'unsaved');
+    clearTimeout(state.autoSaveTimer);
+    state.autoSaveTimer = setTimeout(autoSave, 2000);
+  }
+
+  // autoSave bumps MINOR only. Major bump happens via explicitSave() / saveAsMajor().
+  // If currently on a legacy version (state.major == null), first save starts a fresh v1.0
+  // line — legacy versions stay on disk untouched in the Legacy section of the picker.
+  async function autoSave() {
+    if (!state.project || !state.dirty) return;
+    setSaveStatus('saving', 'saving…');
+    try {
+      // If on legacy (no major/minor), promote to v1.0 starting fresh
+      if (state.major == null) { state.major = 1; state.minor = -1; }
+      const major = state.major;
+      const nextMinor = (state.minor ?? -1) + 1;
+      const filename = `chart-${state.project}-v${major}-${nextMinor}.json`;
+      const data = serializeChart();
+      data.project = state.project;
+      data.project_major = major;
+      data.project_minor = nextMinor;
+      data.project_version = `${major}.${nextMinor}`;
+      data.version = `${major}.${nextMinor}`;
+      const r = await fetch('/api/upload', {
+        method: 'POST',
+        body: makeForm(filename, data),
+        credentials: 'same-origin',
+      });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      state.major = major;
+      state.minor = nextMinor;
+      state.version = `${major}.${nextMinor}`;
+      state.dirty = false;
+      state.lastSavedAt = new Date();
+      updateProjectPill();
+      setSaveStatus('saved', `v${major}.${nextMinor} saved`);
+    } catch (err) {
+      setSaveStatus('dirty', 'save failed');
+      console.warn('autoSave failed', err);
+    }
+  }
+
+  // Explicit-save flow — clicking Save button, Ctrl/Cmd+S, project rename, etc.
+  // Shows a modal asking: new major version (clean checkpoint) or sub-version of current?
+  async function explicitSave() {
+    if (!state.project) { togglePicker('save'); return; }
+    // Make sure current state is persisted as the current minor first
+    if (state.dirty) { await autoSave(); }
+    showSaveModal();
+  }
+
+  function showSaveModal() {
+    const modal = document.getElementById('save-major-minor-modal');
+    if (!modal) return;
+    const major = state.major ?? 1;
+    const minor = state.minor ?? 0;
+    document.getElementById('smm-major-btn').textContent = `New version  →  v${major + 1}.0`;
+    document.getElementById('smm-minor-btn').textContent = `Sub-version  →  v${major}.${minor + 1}`;
+    document.getElementById('smm-current-label').textContent = `currently on v${major}.${minor}`;
+    modal.classList.add('show');
+  }
+
+  function hideSaveModal() {
+    const modal = document.getElementById('save-major-minor-modal');
+    if (modal) modal.classList.remove('show');
+  }
+
+  async function saveAsMajor() {
+    hideSaveModal();
+    if (!state.project) return;
+    state.major = (state.major ?? 0) + 1;
+    state.minor = -1;   // autoSave bumps to 0
+    state.dirty = true;
+    await autoSave();
+    showToast(`Saved as new version v${state.major}.0`);
+  }
+
+  async function saveAsMinor() {
+    hideSaveModal();
+    if (!state.project) return;
+    state.dirty = true;
+    await autoSave();
+    showToast(`Saved as sub-version v${state.major}.${state.minor}`);
+  }
+
+  function makeForm(filename, data) {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const form = new FormData();
+    form.append('file', blob, filename);
+    return form;
+  }
+
+  function serializeChart() {
+    return {
+      version: 2,
+      saved_at: new Date().toISOString(),
+      project: state.project,
+      project_version: state.major != null ? `${state.major}.${state.minor ?? 0}` : state.version,
+      project_major: state.major,
+      project_minor: state.minor,
+      nodes: Array.from(state.nodes.values()),
+      edges: Array.from(state.edges.values()),
+      areas: Array.from(state.areas.values()),
+      nextNodeId: state.nextNodeId,
+      nextEdgeId: state.nextEdgeId,
+      nextAreaId: state.nextAreaId,
+    };
+  }
+
+  // ───── Modes ─────
+  function setMode(mode) {
+    // Switching to a different mode closes any open quick-edit toolbar by
+    // clearing the active selection. Re-clicking the current mode keeps it.
+    if (state.mode !== mode) deselectAll();
+    state.mode = mode;
+    state.connectSource = null;
+    document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+    // Keep mobile copies of mode buttons (suffix -m) in visual sync too
+    ['select','add','connect','area'].forEach(m => {
+      const mb = document.getElementById('mode-' + m + '-m');
+      if (mb) mb.classList.toggle('active', m === mode);
+    });
+    stageContainer.classList.toggle('cursor-add', mode === 'add');
+    stageContainer.classList.toggle('cursor-connect', mode === 'connect');
+    stageContainer.classList.toggle('cursor-area', mode === 'area');
+    document.querySelectorAll('.node').forEach(n => n.classList.remove('connect-source'));
+    if (mode === 'select') showToast('Select');
+    if (mode === 'add') showToast('Add Node — click empty space');
+    if (mode === 'connect') showToast('Connect — click source, then target');
+    if (mode === 'area') showToast('Area — drag on empty space to draw a region');
+  }
+  document.querySelectorAll('[data-mode]').forEach(b => {
+    b.addEventListener('click', () => setMode(b.dataset.mode));
+  });
+
+  // ───── Stage clicks ─────
+  stageContainer.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    if (e.target.closest('.node') || e.target.closest('.edge-hitbox') || e.target.closest('.edge-label')) return;
+    if (e.target.closest('.area') && state.mode === 'select') return; // let area handle its own clicks
+    if (state.mode === 'add') {
+      const t = pz.getTransform();
+      addNode((e.clientX - t.x) / t.scale, (e.clientY - t.y) / t.scale, 'New node');
+      e.preventDefault();
+    } else if (state.mode === 'area') {
+      startAreaDragCreate(e);
+      e.preventDefault();
+    } else if (state.mode === 'select') {
+      deselectAll();
+    }
+  });
+
+  // ───── Nodes ─────
+  function addNode(x, y, text, opts = {}) {
+    const id = 'n' + (state.nextNodeId++);
+    const node = { id, x: x - 70, y: y - 28, text: text || 'Node', color: opts.color || 'default', shape: opts.shape || 'default', notes: opts.notes || '' };
+    state.nodes.set(id, node);
+    renderNode(node);
+    selectNode(id);
+    markDirty();
+    return node;
+  }
+
+  function renderNode(node) {
+    let el = document.getElementById(node.id);
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'node';
+      el.id = node.id;
+      const txt = document.createElement('span');
+      txt.className = 'node-text';
+      el.appendChild(txt);
+      const del = document.createElement('span');
+      del.className = 'node-delete';
+      del.textContent = '×';
+      del.addEventListener('click', (e) => { e.stopPropagation(); deleteNode(node.id); markDirty(); });
+      el.appendChild(del);
+      const nbtn = document.createElement('span');
+      nbtn.className = 'node-notes-btn';
+      nbtn.textContent = '📝';
+      nbtn.title = 'Notes';
+      nbtn.addEventListener('click', (e) => { e.stopPropagation(); openNotes(node.id); });
+      el.appendChild(nbtn);
+      ['top', 'right', 'bottom', 'left'].forEach(side => {
+        const h = document.createElement('span');
+        h.className = `node-handle h-${side}`;
+        h.dataset.side = side;
+        h.addEventListener('mousedown', (e) => startConnectFromHandle(e, node.id));
+        el.appendChild(h);
+      });
+      // Resize handle — corner grip, drag to resize freely, Shift to lock aspect
+      const resize = document.createElement('span');
+      resize.className = 'resize-handle';
+      resize.title = 'Drag to resize · Shift = lock aspect';
+      resize.addEventListener('mousedown', (e) => onResizeStart(e, node.id));
+      el.appendChild(resize);
+      el.addEventListener('mousedown', (e) => onNodeMouseDown(e, node.id));
+      el.addEventListener('dblclick', (e) => startInlineEdit(e, node.id));
+      el.addEventListener('mouseenter', () => showNodeNoteTooltip(node.id));
+      el.addEventListener('mouseleave', hideNodeNoteTooltip);
+      stage.appendChild(el);
+    }
+    el.style.left = node.x + 'px';
+    el.style.top = node.y + 'px';
+    el.dataset.color = node.color;
+    el.dataset.shape = node.shape;
+    // Custom width/height — set inline when user has resized the node
+    if (node.width)  el.style.width  = node.width + 'px';  else el.style.removeProperty('width');
+    if (node.height) el.style.height = node.height + 'px'; else el.style.removeProperty('height');
+    el.classList.toggle('has-notes', !!(node.notes && node.notes.trim()));
+    el.querySelector('.node-text').textContent = node.text;
+    // Corner badge — the node's stable n## ID, ALWAYS shown. This is the shared
+    // reference handle: what Mike sees in the node corner == the token the agent
+    // uses in chat ("fix n34"). The old descriptive system_label is preserved in
+    // the data and surfaced on hover (title), so nothing is hidden.
+    el.classList.add('has-system-label');
+    let sysEl = el.querySelector('.node-system-label');
+    if (!sysEl) {
+      sysEl = document.createElement('span');
+      sysEl.className = 'node-system-label';
+      // Insert before node-text so DOM order is predictable; positioning is absolute regardless.
+      el.insertBefore(sysEl, el.firstChild);
+    }
+    sysEl.textContent = node.id;
+    if (node.system_label && String(node.system_label).trim()) {
+      sysEl.title = String(node.system_label).trim();
+    } else {
+      sysEl.removeAttribute('title');
+    }
+    // Status channel — border ring (reads from far) + corner icon (close-up).
+    // EFFECTIVE status = LIVE feed (from monitoring) overrides the saved field.
+    // The live value lives only in the liveStatus map + the DOM — it is NEVER
+    // written to node.status, so it never saves and never enters a version.
+    // node.status itself is reserved for manual lifecycle (planned/monitored).
+    const liveOv = liveStatus.get(node.id);
+    const effStatus = liveOv || node.status;
+    let stEl = el.querySelector('.node-status-icon');
+    const stIcon = STATUS_ICON[effStatus];
+    if (stIcon) {
+      el.dataset.status = effStatus;
+      el.dataset.live = liveOv ? '1' : '';   // marks feed-driven vs manual
+      if (!stEl) {
+        stEl = document.createElement('span');
+        stEl.className = 'node-status-icon';
+        el.appendChild(stEl);
+      }
+      stEl.textContent = stIcon;
+      stEl.title = (liveOv ? 'live status: ' : 'status: ') + effStatus;
+    } else {
+      el.removeAttribute('data-status');
+      el.removeAttribute('data-live');
+      if (stEl) stEl.remove();
+    }
+    requestAnimationFrame(() => refreshEdgesForNode(node.id));
+  }
+
+  function onNodeMouseDown(e, id) {
+    if (e.target.classList.contains('node-delete')) return;
+    if (e.target.classList.contains('node-notes-btn')) return;
+    if (e.target.classList.contains('node-handle')) return;
+    if (state.mode === 'connect') { e.preventDefault(); e.stopPropagation(); handleConnectClick(id); return; }
+    if (state.mode !== 'select') return;
+    // If an area title is being edited, blur it first so its commit fires
+    // before preventDefault traps focus.
+    const editingEl = document.querySelector('.area.editing');
+    if (editingEl) {
+      const editingTitle = editingEl.querySelector('.area-title');
+      if (editingTitle) editingTitle.blur();
+    }
+    e.preventDefault(); e.stopPropagation();
+    selectNode(id);
+    const node = state.nodes.get(id);
+    const startX = e.clientX, startY = e.clientY;
+    const origX = node.x, origY = node.y;
+    const scale = pz.getTransform().scale;
+    let moved = false;
+    function onMove(ev) {
+      const dx = (ev.clientX - startX) / scale, dy = (ev.clientY - startY) / scale;
+      if (!moved && Math.abs(dx) + Math.abs(dy) < 3) return;
+      moved = true;
+      node.x = origX + dx;
+      node.y = origY + dy;
+      renderNode(node);
+    }
+    function onUp() {
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+      if (moved) markDirty();
+    }
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  }
+
+  function startInlineEdit(e, id) {
+    e.preventDefault(); e.stopPropagation();
+    const el = document.getElementById(id);
+    const txt = el.querySelector('.node-text');
+    txt.contentEditable = 'true';
+    el.classList.add('editing');
+    txt.focus();
+    // Place caret at the click position so typing edits in place instead of
+    // replacing the whole text. Falls back to end-of-text if the browser
+    // doesn't support caretRangeFromPoint/caretPositionFromPoint.
+    const sel = window.getSelection(); sel.removeAllRanges();
+    let range = null;
+    if (document.caretRangeFromPoint) {
+      range = document.caretRangeFromPoint(e.clientX, e.clientY);
+    } else if (document.caretPositionFromPoint) {
+      const p = document.caretPositionFromPoint(e.clientX, e.clientY);
+      if (p) { range = document.createRange(); range.setStart(p.offsetNode, p.offset); range.collapse(true); }
+    }
+    if (!range) {
+      range = document.createRange();
+      range.selectNodeContents(txt);
+      range.collapse(false); // caret at end
+    }
+    sel.addRange(range);
+    function commit() {
+      const node = state.nodes.get(id);
+      node.text = txt.textContent;
+      txt.contentEditable = 'false';
+      el.classList.remove('editing');
+      txt.removeEventListener('blur', commit);
+      txt.removeEventListener('keydown', onKey);
+      if (state.selectedNode === id) updateInspector();
+      requestAnimationFrame(() => refreshEdgesForNode(id));
+      markDirty();
+    }
+    function onKey(ev) {
+      if (ev.key === 'Escape' || (ev.key === 'Enter' && !ev.shiftKey)) { ev.preventDefault(); txt.blur(); }
+    }
+    txt.addEventListener('blur', commit);
+    txt.addEventListener('keydown', onKey);
+  }
+
+  function selectNode(id) {
+    document.querySelectorAll('.node.selected').forEach(n => n.classList.remove('selected'));
+    document.querySelectorAll('.edge-path.selected').forEach(p => p.classList.remove('selected'));
+    document.querySelectorAll('.area.selected').forEach(a => a.classList.remove('selected'));
+    state.selectedEdge = null;
+    state.selectedArea = null;
+    state.selectedNode = id;
+    if (id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('selected');
+      updateInspector();
+      updateQuickEdit(id);
+      document.body.classList.add('has-selection');
+      document.body.classList.remove('area-selected');
+    } else {
+      document.getElementById('inspector').classList.remove('open');
+      document.body.classList.remove('has-selection');
+      document.body.classList.remove('area-selected');
+      closeNotes();
+    }
+  }
+
+  function updateQuickEdit(id) {
+    // id may be a node OR an area id — both surface the same color swatches.
+    // Shape buttons stay node-only (areas are always rectangles); CSS hides
+    // them via body.area-selected.
+    const node = state.nodes.get(id);
+    const area = state.areas.get(id);
+    if (!node && !area) return;
+    const color = (node ? node.color : area.color) || 'default';
+    const shape = (node ? node.shape : 'default') || 'default';
+    document.querySelectorAll('#quick-edit .qe-swatch').forEach(s => {
+      s.classList.toggle('active', s.dataset.color === color);
+    });
+    document.querySelectorAll('#quick-edit .qe-shape').forEach(s => {
+      s.classList.toggle('active', s.dataset.shape === shape);
+    });
+  }
+
+  function onResizeStart(e, id) {
+    if (e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    const node = state.nodes.get(id);
+    const el = document.getElementById(id);
+    if (!node || !el) return;
+    const startW = el.offsetWidth, startH = el.offsetHeight;
+    const startX = e.clientX, startY = e.clientY;
+    const aspect = startW / startH;
+    const scale = pz.getTransform().scale;
+    const MIN_W = 60, MIN_H = 36;
+    function onMove(ev) {
+      const dx = (ev.clientX - startX) / scale;
+      const dy = (ev.clientY - startY) / scale;
+      let newW = Math.max(MIN_W, startW + dx);
+      let newH = Math.max(MIN_H, startH + dy);
+      if (ev.shiftKey) {
+        // Lock aspect — use the larger drag axis to drive both
+        if (Math.abs(dx) >= Math.abs(dy)) newH = Math.max(MIN_H, newW / aspect);
+        else                              newW = Math.max(MIN_W, newH * aspect);
+      }
+      node.width = newW; node.height = newH;
+      el.style.width = newW + 'px';
+      el.style.height = newH + 'px';
+      refreshEdgesForNode(id);
+    }
+    function onUp() {
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+      markDirty();
+    }
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  }
+
+  function quickSetColor(color) {
+    if (state.selectedNode) {
+      const node = state.nodes.get(state.selectedNode);
+      if (!node) return;
+      node.color = color;
+      renderNode(node);
+      updateQuickEdit(state.selectedNode);
+      updateInspector();
+      markDirty();
+    } else if (state.selectedArea) {
+      const area = state.areas.get(state.selectedArea);
+      if (!area) return;
+      area.color = color;
+      renderArea(area);
+      updateQuickEdit(state.selectedArea);
+      markDirty();
+    }
+  }
+
+  function quickSetShape(shape) {
+    const id = state.selectedNode;
+    if (!id) return;
+    const node = state.nodes.get(id);
+    if (!node) return;
+    node.shape = shape;
+    renderNode(node);
+    updateQuickEdit(id);
+    updateInspector();
+    markDirty();
+  }
+  function openInspectorMobile(id) {
+    // Used by the (i) corner button. Same behavior desktop + mobile: explicit open only.
+    selectNode(id);
+    document.getElementById('inspector').classList.add('open');
+  }
+  function toggleMoreMenu() {
+    document.getElementById('more-menu').classList.toggle('show');
+  }
+  function closeMoreMenu() {
+    document.getElementById('more-menu').classList.remove('show');
+  }
+  function toggleHelp() {
+    document.getElementById('help-panel').classList.toggle('shown');
+    document.querySelector('.help-toggle').classList.toggle('has-help-open');
+  }
+  function deselectAll() {
+    selectNode(null);
+    if (state.selectedArea) selectArea(null);
+    if (state.selectedEdge) {
+      document.querySelectorAll('.edge-path.selected').forEach(p => p.classList.remove('selected'));
+      state.selectedEdge = null;
+    }
+    document.body.classList.remove('has-selection');
+  }
+
+  function deleteNode(id) {
+    const toRemove = [];
+    state.edges.forEach((e, eid) => { if (e.from === id || e.to === id) toRemove.push(eid); });
+    toRemove.forEach(eid => deleteEdge(eid));
+    state.nodes.delete(id);
+    const el = document.getElementById(id);
+    if (el) el.remove();
+    if (state.selectedNode === id) selectNode(null);
+    if (state.notesOpenFor === id) closeNotes();
+  }
+
+  function updateInspector() {
+    if (!state.selectedNode) return;
+    const node = state.nodes.get(state.selectedNode);
+    if (!node) return;
+    document.getElementById('ins-text').value = node.text;
+    document.querySelectorAll('#ins-colors .swatch').forEach(s => s.classList.toggle('active', s.dataset.color === node.color));
+    document.querySelectorAll('#ins-shapes .shape-btn').forEach(b => b.classList.toggle('active', b.dataset.shape === node.shape));
+  }
+  function updateSelectedText(text) {
+    if (!state.selectedNode) return;
+    const node = state.nodes.get(state.selectedNode);
+    node.text = text;
+    document.getElementById(state.selectedNode).querySelector('.node-text').textContent = text;
+    requestAnimationFrame(() => refreshEdgesForNode(node.id));
+    markDirty();
+  }
+  function updateSelectedColor(color) {
+    if (!state.selectedNode) return;
+    state.nodes.get(state.selectedNode).color = color;
+    document.getElementById(state.selectedNode).dataset.color = color;
+    updateInspector(); markDirty();
+  }
+  function updateSelectedShape(shape) {
+    if (!state.selectedNode) return;
+    state.nodes.get(state.selectedNode).shape = shape;
+    document.getElementById(state.selectedNode).dataset.shape = shape;
+    updateInspector(); markDirty();
+  }
+  function updateSelectedNotes(text) {
+    if (!state.selectedNode) return;
+    const node = state.nodes.get(state.selectedNode);
+    node.notes = text;
+    document.getElementById(state.selectedNode).classList.toggle('has-notes', !!(text && text.trim()));
+    markDirty();
+  }
+
+  // ───── Notes pane ─────
+  function openNotes(id) {
+    state.notesOpenFor = id;
+    selectNode(id);
+    const node = state.nodes.get(id);
+    document.getElementById('notes-node-id').textContent = id;
+    const nsi = document.getElementById('notes-node-status');
+    const effSt = liveStatus.get(id) || node.status;   // live feed wins, same as renderer
+    nsi.textContent = STATUS_ICON[effSt] || '';
+    nsi.title = effSt ? ((liveStatus.get(id) ? 'live status: ' : 'status: ') + effSt) : '';
+    document.getElementById('notes-pane').dataset.status = effSt || '';   // border matches status
+    document.getElementById('notes-node-label').textContent = (node.text || 'node').slice(0, 40);
+    document.getElementById('notes-text').value = node.notes || '';
+    document.getElementById('notes-pane').classList.add('show');
+    setTimeout(() => document.getElementById('notes-text').focus(), 50);
+  }
+  function closeNotes() {
+    state.notesOpenFor = null;
+    document.getElementById('notes-pane').classList.remove('show');
+  }
+
+  // ───── Connect mode ─────
+  function handleConnectClick(id) {
+    if (!state.connectSource) {
+      state.connectSource = id;
+      document.getElementById(id).classList.add('connect-source');
+      showToast('Source set — click target');
+    } else {
+      if (state.connectSource === id) {
+        document.getElementById(id).classList.remove('connect-source');
+        state.connectSource = null;
+        showToast('Cancelled');
+        return;
+      }
+      addEdge(state.connectSource, id);
+      document.getElementById(state.connectSource).classList.remove('connect-source');
+      state.connectSource = null;
+      showToast('Edge created');
+      markDirty();
+    }
+  }
+  function startConnectFromHandle(e, id) {
+    e.preventDefault(); e.stopPropagation();
+    setMode('connect');
+    handleConnectClick(id);
+  }
+
+  // ───── Edges ─────
+  function addEdge(fromId, toId, label) {
+    const id = 'e' + (state.nextEdgeId++);
+    const edge = { id, from: fromId, to: toId, label: label || '' };
+    state.edges.set(id, edge);
+    renderEdge(edge);
+    return edge;
+  }
+  function edgePath(edge) {
+    const a = state.nodes.get(edge.from), b = state.nodes.get(edge.to);
+    if (!a || !b) return null;
+    const elA = document.getElementById(a.id), elB = document.getElementById(b.id);
+    if (!elA || !elB) return null;
+    const aw = elA.offsetWidth, ah = elA.offsetHeight;
+    const bw = elB.offsetWidth, bh = elB.offsetHeight;
+    const ax = a.x + aw/2, ay = a.y + ah/2;
+    const bx = b.x + bw/2, by = b.y + bh/2;
+    const ea = rectEdge(a.x, a.y, aw, ah, bx, by);
+    const eb = rectEdge(b.x, b.y, bw, bh, ax, ay);
+    const dx = eb.x - ea.x, dy = eb.y - ea.y;
+
+    // Detect which side each endpoint sits on (top/bottom vs left/right). The
+    // Bezier control-point direction must match the side's normal so the curve
+    // tangent at the endpoint is perpendicular to the node's edge — that way
+    // the SVG arrow marker (orient="auto") points cleanly INTO the node, not
+    // sideways at top/bottom landings.
+    const aHoriz = Math.abs(ea.x - ax) > Math.abs(ea.y - ay) - 0.5; // endpoint on left/right of A
+    const bHoriz = Math.abs(eb.x - bx) > Math.abs(eb.y - by) - 0.5; // endpoint on left/right of B
+    const pull = Math.max(40, 0.45 * Math.hypot(dx, dy));
+
+    const cx1 = aHoriz ? ea.x + Math.sign(dx || 1) * pull : ea.x;
+    const cy1 = aHoriz ? ea.y                              : ea.y + Math.sign(dy || 1) * pull;
+    const cx2 = bHoriz ? eb.x - Math.sign(dx || 1) * pull : eb.x;
+    const cy2 = bHoriz ? eb.y                              : eb.y - Math.sign(dy || 1) * pull;
+
+    return { d: `M ${ea.x} ${ea.y} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${eb.x} ${eb.y}`, mx: (ea.x+eb.x)/2, my: (ea.y+eb.y)/2 };
+  }
+  function rectEdge(x, y, w, h, towardX, towardY) {
+    const cx = x + w/2, cy = y + h/2;
+    const dx = towardX - cx, dy = towardY - cy;
+    if (dx === 0 && dy === 0) return { x: cx, y: cy };
+    const hw = w/2, hh = h/2;
+    const tx = Math.abs(dx) / hw, ty = Math.abs(dy) / hh;
+    if (tx > ty) return { x: cx + Math.sign(dx) * hw, y: cy + dy * (hw / Math.abs(dx)) };
+    return { x: cx + dx * (hh / Math.abs(dy)), y: cy + Math.sign(dy) * hh };
+  }
+  function renderEdge(edge) {
+    let group = document.getElementById(edge.id);
+    if (!group) {
+      group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      group.id = edge.id;
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('class', 'edge-path');
+      path.setAttribute('marker-end', 'url(#arrow-end)');
+      group.appendChild(path);
+      const hit = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      hit.setAttribute('class', 'edge-hitbox');
+      hit.addEventListener('click', () => selectEdge(edge.id));
+      group.appendChild(hit);
+      const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      label.setAttribute('class', 'edge-label');
+      label.setAttribute('text-anchor', 'middle');
+      label.addEventListener('click', (e) => { e.stopPropagation(); promptEdgeLabel(edge.id); });
+      group.appendChild(label);
+      edgesLayer.appendChild(group);
+    }
+    const p = edgePath(edge);
+    if (!p) return;
+    group.querySelector('.edge-path').setAttribute('d', p.d);
+    group.querySelector('.edge-hitbox').setAttribute('d', p.d);
+    const label = group.querySelector('.edge-label');
+    label.setAttribute('x', p.mx); label.setAttribute('y', p.my - 8);
+    label.textContent = edge.label || '';
+  }
+  function refreshEdgesForNode(nodeId) {
+    state.edges.forEach(e => { if (e.from === nodeId || e.to === nodeId) renderEdge(e); });
+  }
+  function selectEdge(id) {
+    document.querySelectorAll('.edge-path.selected').forEach(p => p.classList.remove('selected'));
+    selectNode(null);
+    state.selectedEdge = id;
+    const el = document.getElementById(id);
+    if (el) {
+      el.querySelector('.edge-path').classList.add('selected');
+      el.querySelector('.edge-path').setAttribute('marker-end', 'url(#arrow-end-sel)');
+    }
+  }
+  function deleteEdge(id) {
+    state.edges.delete(id);
+    const el = document.getElementById(id);
+    if (el) el.remove();
+    if (state.selectedEdge === id) state.selectedEdge = null;
+  }
+  function promptEdgeLabel(id) {
+    const edge = state.edges.get(id);
+    const newLabel = prompt('Edge label:', edge.label || '');
+    if (newLabel === null) return;
+    edge.label = newLabel;
+    renderEdge(edge);
+    markDirty();
+  }
+
+  // ───── Project picker (inline, no native prompts) ─────
+  async function refreshIndex() {
+    try {
+      const r = await fetch('/api/uploads', { credentials: 'same-origin' });
+      const j = await r.json();
+      const files = j.uploads || j.files || j;
+      const index = {};
+      files.forEach(f => {
+        const name = f.filename || f.name || '';
+        // NEW schema: chart-{slug}-v{major}-{minor}__{hash}.json
+        let m = name.match(/^chart-([a-z0-9-]+?)-v(\d+)-(\d+)(?:__[a-z0-9]+)?\.json$/i);
+        if (m) {
+          const slug = m[1], major = parseInt(m[2], 10), minor = parseInt(m[3], 10);
+          if (!index[slug]) index[slug] = { versions: [], legacyVersions: [] };
+          index[slug].versions.push({
+            filename: name, major, minor,
+            version: `${major}.${minor}`,
+            sortKey: major * 1e6 + minor,
+            mtime: f.mtime || f.modified,
+          });
+          return;
+        }
+        // LEGACY schema: chart-{slug}-v{N}__{hash}.json
+        m = name.match(/^(?:\d{8}_)?chart-([a-z0-9-]+?)-v(\d+)(?:__[a-z0-9]+)?\.json$/i);
+        if (m) {
+          const slug = m[1], ver = parseInt(m[2], 10);
+          if (!index[slug]) index[slug] = { versions: [], legacyVersions: [] };
+          index[slug].legacyVersions.push({
+            filename: name, version: ver,
+            sortKey: ver,
+            mtime: f.mtime || f.modified,
+          });
+        }
+      });
+      Object.values(index).forEach(p => {
+        p.versions.sort((a, b) => b.sortKey - a.sortKey);
+        p.legacyVersions.sort((a, b) => b.sortKey - a.sortKey);
+      });
+      state.projectIndex = index;
+      return index;
+    } catch (err) {
+      console.warn('refreshIndex failed', err);
+      return {};
+    }
+  }
+
+  function togglePicker(kind) {
+    const me = document.getElementById('picker-' + kind);
+    const other = document.getElementById('picker-' + (kind === 'save' ? 'load' : 'save'));
+    other.classList.remove('show');
+    if (me.classList.contains('show')) {
+      me.classList.remove('show');
+      return;
+    }
+    renderPicker(kind);
+    me.classList.add('show');
+  }
+  document.addEventListener('mousedown', (e) => {
+    if (!e.target.closest('.picker') && !e.target.closest('.ctrl-btn')) {
+      document.querySelectorAll('.picker.show').forEach(p => p.classList.remove('show'));
+    }
+    if (!e.target.closest('.area-menu') && !e.target.closest('.area-menu-panel')) {
+      document.querySelectorAll('.area-menu-panel.show').forEach(p => p.classList.remove('show'));
+    }
+  });
+
+  async function renderPicker(kind) {
+    const me = document.getElementById('picker-' + kind);
+    me.innerHTML = '<div class="picker-empty">loading…</div>';
+    await refreshIndex();
+    const projects = Object.entries(state.projectIndex).sort();
+    let html = '';
+    if (kind === 'save') {
+      html += `<div style="font-size:11px;color:var(--muted);margin-bottom:6px;">Save as a new project name:</div>`;
+      html += `<input class="new-name" id="picker-save-input" placeholder="project-slug (lowercase, dashes ok)" />`;
+      html += `<button class="ctrl-btn primary" style="width:100%" onclick="saveAsNew()">Save</button>`;
+      if (projects.length) {
+        html += `<div class="sep"></div>`;
+        html += `<div style="font-size:11px;color:var(--muted);margin-bottom:6px;">…or open an existing project to keep saving:</div>`;
+        projects.forEach(([slug, p]) => {
+          const latest = p.versions[0];
+          if (latest) {
+            html += `<div class="picker-row" onclick="saveAsExisting('${slug}')"><span>${slug}</span><span class="meta">v${latest.version} → next</span></div>`;
+          } else if (p.legacyVersions[0]) {
+            html += `<div class="picker-row" onclick="saveAsExisting('${slug}')"><span>${slug}</span><span class="meta">legacy → v1.0</span></div>`;
+          }
+        });
+      }
+    } else {
+      const currentProjects = projects.filter(([, p]) => p.versions && p.versions.length > 0);
+      const legacyProjects = projects.filter(([, p]) => p.legacyVersions && p.legacyVersions.length > 0);
+      if (!currentProjects.length && !legacyProjects.length) {
+        html += `<div class="picker-empty">No saved projects yet.<br>Hit 💾 Save to create one.</div>`;
+      } else {
+        if (currentProjects.length) {
+          html += `<div style="font-size:11px;color:var(--muted);margin:0 0 6px;font-weight:600;letter-spacing:0.5px;">CURRENT CHARTS</div>`;
+          currentProjects.forEach(([slug, p]) => {
+            const latest = p.versions[0];
+            const histId = 'pk-' + slug;
+            html += `<div class="picker-row">`;
+            html += `<span onclick="loadProject('${slug}', '${latest.version}')" style="flex:1;cursor:pointer;">${slug}</span>`;
+            html += `<span class="meta">v${latest.version}</span>`;
+            if (p.versions.length > 1 || p.legacyVersions.length > 0) {
+              html += ` <span class="toggle-versions" onclick="document.getElementById('${histId}').classList.toggle('show')">▾ history</span>`;
+            }
+            html += `</div>`;
+            html += `<div class="versions" id="${histId}">`;
+            // Group new-schema versions by major
+            const byMajor = {};
+            p.versions.forEach(v => { (byMajor[v.major] = byMajor[v.major] || []).push(v); });
+            const majors = Object.keys(byMajor).map(Number).sort((a, b) => b - a);
+            majors.forEach(maj => {
+              const versInMajor = byMajor[maj]; // already sorted by sortKey desc
+              const topOfMajor = versInMajor[0];
+              const isLoaded = (state.project === slug && state.major === maj);
+              const minorsId = `${histId}-m${maj}`;
+              const tagMajor = (maj === majors[0]) ? ' (latest)' : '';
+              html += `<div class="version-row${isLoaded ? ' current' : ''}">`;
+              html += `<span onclick="loadProject('${slug}', '${topOfMajor.version}')" style="flex:1;cursor:pointer;">v${maj}${tagMajor}</span>`;
+              if (versInMajor.length > 1) {
+                html += `<span class="toggle-versions" onclick="document.getElementById('${minorsId}').classList.toggle('show')">▾ ${versInMajor.length} subs</span>`;
+              }
+              html += `</div>`;
+              if (versInMajor.length > 1) {
+                html += `<div class="versions sub" id="${minorsId}" style="padding-left:14px;">`;
+                versInMajor.forEach(v => {
+                  const isMinLoaded = (state.project === slug && state.major === v.major && state.minor === v.minor);
+                  html += `<div class="version-row${isMinLoaded ? ' current' : ''}" onclick="loadProject('${slug}', '${v.version}')">v${v.version}${isMinLoaded ? ' (loaded)' : ''}</div>`;
+                });
+                html += `</div>`;
+              }
+            });
+            // Legacy sub-section under this same project (collapsed)
+            if (p.legacyVersions.length > 0) {
+              const legId = `${histId}-legacy`;
+              html += `<div class="version-row" style="opacity:0.7;">`;
+              html += `<span style="flex:1;font-style:italic;">legacy versions</span>`;
+              html += `<span class="toggle-versions" onclick="document.getElementById('${legId}').classList.toggle('show')">▾ ${p.legacyVersions.length}</span>`;
+              html += `</div>`;
+              html += `<div class="versions sub" id="${legId}" style="padding-left:14px;">`;
+              p.legacyVersions.forEach(v => {
+                const isLoaded = (state.project === slug && state.major == null && state.version === v.version);
+                html += `<div class="version-row${isLoaded ? ' current' : ''}" onclick="loadProjectLegacy('${slug}', ${v.version})">v${v.version} (legacy)</div>`;
+              });
+              html += `</div>`;
+            }
+            html += `</div>`;  // end versions histId
+          });
+        }
+        // Pure-legacy projects (have no new-schema versions at all)
+        const pureLegacy = legacyProjects.filter(([slug, p]) => !p.versions || p.versions.length === 0);
+        if (pureLegacy.length) {
+          html += `<div class="sep"></div>`;
+          html += `<div style="font-size:11px;color:var(--muted);margin:8px 0 6px;font-weight:600;letter-spacing:0.5px;">LEGACY CHARTS <span style="font-weight:400;opacity:0.6;">— click to open, next save starts v1.0</span></div>`;
+          pureLegacy.forEach(([slug, p]) => {
+            const lid = 'pk-leg-' + slug;
+            const latestLeg = p.legacyVersions[0];
+            html += `<div class="picker-row">`;
+            html += `<span onclick="loadProjectLegacy('${slug}', ${latestLeg.version})" style="flex:1;cursor:pointer;">${slug}</span>`;
+            html += `<span class="meta">v${latestLeg.version}</span>`;
+            html += ` <span class="toggle-versions" onclick="document.getElementById('${lid}').classList.toggle('show')">▾ ${p.legacyVersions.length}</span>`;
+            html += `</div>`;
+            html += `<div class="versions" id="${lid}">`;
+            p.legacyVersions.forEach(v => {
+              const isLoaded = (state.project === slug && state.major == null && state.version === v.version);
+              html += `<div class="version-row${isLoaded ? ' current' : ''}" onclick="loadProjectLegacy('${slug}', ${v.version})">v${v.version}</div>`;
+            });
+            html += `</div>`;
+          });
+        }
+      }
+    }
+    me.innerHTML = html;
+    if (kind === 'save') {
+      const inp = document.getElementById('picker-save-input');
+      if (inp) {
+        inp.focus();
+        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveAsNew(); });
+      }
+    }
+  }
+
+  async function saveAsNew() {
+    const inp = document.getElementById('picker-save-input');
+    let slug = (inp.value || '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+    if (!slug) { inp.focus(); return; }
+    if (state.projectIndex && state.projectIndex[slug]) { saveAsExisting(slug); return; }
+    state.project = slug;
+    state.major = 1;
+    state.minor = -1;  // autoSave bumps to 0 → v1.0
+    state.version = null;
+    state.dirty = true;
+    updateProjectPill();
+    document.getElementById('picker-save').classList.remove('show');
+    await autoSave();
+  }
+  async function saveAsExisting(slug) {
+    const p = state.projectIndex?.[slug];
+    state.project = slug;
+    if (p && p.versions && p.versions.length > 0) {
+      // Continue at next minor of latest major
+      state.major = p.versions[0].major;
+      state.minor = p.versions[0].minor;
+      state.version = p.versions[0].version;
+    } else {
+      // Legacy-only project — next save starts v1.0
+      state.major = 1;
+      state.minor = -1;
+      state.version = null;
+    }
+    state.dirty = true;
+    updateProjectPill();
+    document.getElementById('picker-save').classList.remove('show');
+    await autoSave();
+  }
+
+  // version is a string "major.minor" for the new schema (e.g. "1.5")
+  async function loadProject(slug, version) {
+    try {
+      clearTimeout(state.autoSaveTimer);
+      state.autoSaveTimer = null;
+      state.dirty = false;
+      const p = state.projectIndex?.[slug];
+      if (!p) throw new Error('project not in index');
+      const verStr = String(version);
+      const match = p.versions.find(v => v.version === verStr);
+      if (!match) throw new Error('version not in index: ' + verStr);
+      const cr = await fetch(`/uploads/${match.filename}?t=${Date.now()}`, { credentials: 'same-origin', cache: 'no-store' });
+      const data = await cr.json();
+      clearAll(true);
+      state.nextNodeId = data.nextNodeId || 1;
+      state.nextEdgeId = data.nextEdgeId || 1;
+      state.nextAreaId = data.nextAreaId || 1;
+      (data.areas || []).forEach(a => { state.areas.set(a.id, a); renderArea(a); });
+      (data.nodes || []).forEach(n => { state.nodes.set(n.id, n); renderNode(n); });
+      (data.edges || []).forEach(e => { state.edges.set(e.id, e); renderEdge(e); });
+      state.project = slug;
+      state.major = match.major;
+      state.minor = match.minor;
+      state.version = verStr;
+      state.dirty = false;
+      updateProjectPill();
+      setSaveStatus('saved', `v${verStr} loaded`);
+      const picker = document.getElementById('picker-load');
+      if (picker && picker.classList.contains('show')) renderPicker('load');
+      requestAnimationFrame(fit);
+      showToast(`Loaded ${slug} v${verStr}`);
+      syncLiveStatus();           // paint live container status immediately on load
+      startLivePoll();            // keep it refreshing
+    } catch (err) {
+      console.error('load failed', err);
+      showToast('Load failed: ' + err.message);
+    }
+  }
+
+  // Start the live-status poll once (idempotent).
+  let _livePollStarted = false;
+  function startLivePoll() {
+    if (_livePollStarted) return;
+    _livePollStarted = true;
+    setInterval(() => { if (state.nodes.size) syncLiveStatus(); }, LIVE_POLL_MS);
+  }
+
+  // Load a legacy (pre-major/minor) version. version is an integer.
+  // After loading, next save starts a fresh v1.0 line (legacy files stay on disk untouched).
+  async function loadProjectLegacy(slug, version) {
+    try {
+      clearTimeout(state.autoSaveTimer);
+      state.autoSaveTimer = null;
+      state.dirty = false;
+      const p = state.projectIndex?.[slug];
+      if (!p) throw new Error('project not in index');
+      const match = p.legacyVersions.find(v => v.version === version);
+      if (!match) throw new Error('legacy version not in index: ' + version);
+      const cr = await fetch(`/uploads/${match.filename}?t=${Date.now()}`, { credentials: 'same-origin', cache: 'no-store' });
+      const data = await cr.json();
+      clearAll(true);
+      state.nextNodeId = data.nextNodeId || 1;
+      state.nextEdgeId = data.nextEdgeId || 1;
+      state.nextAreaId = data.nextAreaId || 1;
+      (data.areas || []).forEach(a => { state.areas.set(a.id, a); renderArea(a); });
+      (data.nodes || []).forEach(n => { state.nodes.set(n.id, n); renderNode(n); });
+      (data.edges || []).forEach(e => { state.edges.set(e.id, e); renderEdge(e); });
+      state.project = slug;
+      state.major = null;
+      state.minor = null;
+      state.version = version;
+      state.dirty = false;
+      updateProjectPill();
+      setSaveStatus('saved', `v${version} (legacy) loaded — next save starts v1.0`);
+      const picker = document.getElementById('picker-load');
+      if (picker && picker.classList.contains('show')) renderPicker('load');
+      requestAnimationFrame(fit);
+      showToast(`Loaded ${slug} v${version} (legacy)`);
+      syncLiveStatus(); startLivePoll();
+    } catch (err) {
+      console.error('legacy load failed', err);
+      showToast('Load failed: ' + err.message);
+    }
+  }
+
+  // Pull latest version of current project (for sync-after-host-turn)
+  async function pullLatest() {
+    if (!state.project) {
+      showToast('No project loaded — open one first');
+      return;
+    }
+    setSaveStatus('saving', 'syncing…');
+    await refreshIndex();
+    const p = state.projectIndex[state.project];
+    if (!p) { setSaveStatus('dirty', 'project missing'); return; }
+    // Prefer new-schema latest if any exist
+    if (p.versions && p.versions.length > 0) {
+      const latest = p.versions[0];
+      const curSortKey = (state.major != null) ? (state.major * 1e6 + (state.minor ?? 0)) : -1;
+      if (latest.sortKey <= curSortKey) {
+        setSaveStatus('saved', `v${state.major}.${state.minor} is latest`);
+        showToast('Already on latest version');
+        return;
+      }
+      return loadProject(state.project, latest.version);
+    }
+    if (p.legacyVersions && p.legacyVersions.length > 0) {
+      const latest = p.legacyVersions[0];
+      if (state.major == null && Number(state.version) >= latest.version) {
+        setSaveStatus('saved', `v${state.version} is latest (legacy)`);
+        showToast('Already on latest version');
+        return;
+      }
+      return loadProjectLegacy(state.project, latest.version);
+    }
+  }
+
+  // ───── Hover note preview ─────
+  // Floating overlay tooltip that appears below the hovered node when the node
+  // has a non-empty note. Never affects layout or other nodes — pure overlay.
+  let tipHideTimer = null;
+  function showNodeNoteTooltip(id) {
+    const node = state.nodes.get(id);
+    if (!node) return;
+    const el = document.getElementById(id);
+    if (!el) return;
+    clearTimeout(tipHideTimer);
+    const tip = document.getElementById('node-note-tooltip');
+    // EVERY node gets a popup (icons vanish when zoomed out — this is how you
+    // read a node from far). Header = n## + status icon + label, ALWAYS. Body =
+    // notes, only if it has any. Built with DOM nodes so text stays escaped.
+    tip.textContent = '';
+    const head = document.createElement('div'); head.className = 'tip-head';
+    const idEl = document.createElement('span'); idEl.className = 'tip-id'; idEl.textContent = id;
+    head.appendChild(idEl);
+    const effSt = liveStatus.get(id) || node.status;   // live feed wins
+    tip.dataset.status = effSt || '';                  // border matches status
+    if (STATUS_ICON[effSt]) {
+      const ico = document.createElement('span'); ico.className = 'tip-ico';
+      ico.textContent = STATUS_ICON[effSt];
+      ico.title = (liveStatus.get(id) ? 'live status: ' : 'status: ') + effSt;
+      head.appendChild(ico);
+    }
+    const lbl = document.createElement('span'); lbl.className = 'tip-label';
+    lbl.textContent = (node.text || '').replace(/\n/g, ' ').slice(0, 48);
+    head.appendChild(lbl);
+    tip.appendChild(head);
+    const notes = (node.notes || '').trim();
+    if (notes) {
+      const body = document.createElement('div'); body.className = 'tip-body';
+      body.textContent = notes;
+      tip.appendChild(body);
+    }
+    // Once-only hover-bridge: keep open while the mouse is over the tooltip so
+    // it can be scrolled; close shortly after it leaves.
+    if (!tip.dataset.bridged) {
+      tip.addEventListener('mouseenter', () => clearTimeout(tipHideTimer));
+      tip.addEventListener('mouseleave', () => tip.classList.remove('show'));
+      tip.dataset.bridged = '1';
+    }
+    const r = el.getBoundingClientRect();
+    tip.scrollTop = 0;
+    tip.style.left = (r.left + r.width / 2) + 'px';
+    tip.style.top = (r.bottom + 8) + 'px';
+    tip.classList.add('show');
+    // Flip above if it would overflow the viewport bottom
+    const tr = tip.getBoundingClientRect();
+    if (tr.bottom > window.innerHeight - 8) {
+      tip.style.top = Math.max(8, r.top - 8 - tr.height) + 'px';
+    }
+  }
+  function hideNodeNoteTooltip() {
+    // Delay so moving the cursor from node → tooltip doesn't dismiss it.
+    clearTimeout(tipHideTimer);
+    tipHideTimer = setTimeout(() => {
+      const tip = document.getElementById('node-note-tooltip');
+      if (tip) tip.classList.remove('show');
+    }, 140);
+  }
+
+  // ───── Live status overlay (map ⇄ monitoring) ─────
+  // Pulls the external feed and recolors matching nodes. Touches only the DOM +
+  // liveStatus map — never node.status, never state.dirty → never saves.
+  async function syncLiveStatus() {
+    let feed;
+    try {
+      const r = await fetch(LIVE_FEED_URL + '?t=' + Math.floor(Date.now() / 1000), { cache: 'no-store' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      feed = await r.json();
+    } catch (e) {
+      setLiveBadge('offline');
+      return;
+    }
+    const containers = feed.containers || {};
+    const tenants = feed.tenants || {};
+    // Longest container name first, so a node mentioning
+    // "webdev-josh-sandblasting-nextjs" matches that and not the shorter
+    // "webdev-josh".
+    const names = Object.keys(containers).sort((a, b) => b.length - a.length);
+    const changed = [];
+    for (const node of state.nodes.values()) {
+      let next;
+      // 1) explicit system_ref wins — "tenant:josh" / "container:openclaw-josh"
+      const ref = node.system_ref;
+      if (ref && ref.startsWith('tenant:'))         next = tenants[ref.slice(7)];
+      else if (ref && ref.startsWith('container:')) next = containers[ref.slice(10)];
+      // 2) fall back to matching a container name inside the node text
+      if (next === undefined) {
+        const text = node.text || '';
+        for (const name of names) { if (text.includes(name)) { next = containers[name]; break; } }
+      }
+      const cur = liveStatus.get(node.id);
+      if (next && next !== cur) { liveStatus.set(node.id, next); changed.push(node.id); }
+      else if (!next && cur) { liveStatus.delete(node.id); changed.push(node.id); }
+    }
+    changed.forEach(id => { const n = state.nodes.get(id); if (n) renderNode(n); });
+    setLiveBadge(feed.generated_at, liveStatus.size);
+  }
+  function setLiveBadge(when, count) {
+    const el = document.getElementById('live-badge');
+    if (!el) return;
+    if (when === 'offline') { el.textContent = '🛰 live feed: offline'; el.title = 'monitoring feed unreachable'; return; }
+    const t = (when || '').replace('T', ' ').replace('Z', '');
+    el.textContent = `🛰 live: ${count} nodes · ${t}UTC`;
+    el.title = 'driven by system-map-status.py (docker + suspend markers), refreshes every 45s';
+  }
+
+  function newChart() {
+    clearAll(false);
+    state.project = null;
+    state.version = null;
+    state.major = null;
+    state.minor = null;
+    updateProjectPill();
+    setSaveStatus('dirty', 'no project yet');
+    fit(); // re-center on the crosshair so new work starts in the middle
+  }
+
+  // ───── beforeunload — flush pending dirty as a minor, then warn ─────
+  window.addEventListener('beforeunload', (e) => {
+    if (state.project && state.dirty) {
+      // Synchronously kick the autosave (best-effort, may not complete before unload)
+      try { autoSave(); } catch (err) {}
+      e.preventDefault();
+      e.returnValue = '';  // generic browser confirm
+      return '';
+    }
+  });
+
+  // ───── Keyboard ─────
+  document.addEventListener('keydown', (e) => {
+    // Cmd/Ctrl+S → explicit save (intercept BEFORE the editable-target early-out
+    // so save works while typing in a textbox too).
+    if ((e.metaKey || e.ctrlKey) && (e.key === 's' || e.key === 'S')) {
+      e.preventDefault();
+      explicitSave();
+      return;
+    }
+    // Escape closes the save modal if open
+    if (e.key === 'Escape') {
+      const modal = document.getElementById('save-major-minor-modal');
+      if (modal && modal.classList.contains('show')) { hideSaveModal(); return; }
+    }
+    // Skip when any text-entry surface is active so typing / arrow-caret
+    // movement works normally instead of triggering canvas shortcuts.
+    // Checks BOTH e.target AND document.activeElement so the early-out fires
+    // regardless of which surfaced the event. isContentEditable is more
+    // reliable than the explicit-string contentEditable check (catches
+    // inherited editability too).
+    const t = e.target;
+    const ae = document.activeElement;
+    const isEditable = (el) => el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' || el.isContentEditable);
+    if (isEditable(t) || isEditable(ae)) return;
+    switch (e.key) {
+      case 'v': case 'V': setMode('select'); break;
+      case 'n': case 'N': setMode('add'); break;
+      case 'c': case 'C': setMode('connect'); break;
+      case 'a': case 'A': setMode('area'); break;
+      case 'f': case 'F': fit(); e.preventDefault(); break;
+      case '+': case '=': zoomBy(1.25); e.preventDefault(); break;
+      case '-': case '_': zoomBy(0.8); e.preventDefault(); break;
+      case 'Delete': case 'Backspace':
+        if (state.selectedNode) { deleteNode(state.selectedNode); e.preventDefault(); markDirty(); }
+        else if (state.selectedEdge) { deleteEdge(state.selectedEdge); e.preventDefault(); markDirty(); }
+        else if (state.selectedArea) { deleteArea(state.selectedArea); e.preventDefault(); markDirty(); }
+        break;
+      case 'ArrowLeft': pz.moveBy(80, 0, false); break;
+      case 'ArrowRight': pz.moveBy(-80, 0, false); break;
+      case 'ArrowUp': pz.moveBy(0, 80, false); break;
+      case 'ArrowDown': pz.moveBy(0, -80, false); break;
+      case 'Escape': deselectAll(); setMode('select'); closeNotes(); document.querySelectorAll('.picker.show').forEach(p => p.classList.remove('show')); break;
+    }
+  });
+
+  // ───── View helpers ─────
+  function zoomBy(factor) {
+    pz.smoothZoom(window.innerWidth/2, window.innerHeight/2, factor);
+  }
+  // Jump-to-node — accepts "n34", "N34", or "34"; pans/zooms to the node and flashes it.
+  function jumpToNode(raw) {
+    if (!raw) return;
+    let id = String(raw).trim().toLowerCase().replace(/\s+/g, '');
+    if (/^\d+$/.test(id)) id = 'n' + id;              // bare number -> n##
+    if (!/^n\d+$/.test(id)) { showToast('Use a node handle like n34'); return; }
+    const node = state.nodes.get(id);
+    if (!node) { showToast('No node ' + id); return; }
+    const el = document.getElementById(id);
+    const w = el ? el.offsetWidth : 140;
+    const h = el ? el.offsetHeight : 56;
+    const s = Math.max(pz.getTransform().scale, 0.7); // keep current zoom but ensure it's readable
+    pz.zoomAbs(0, 0, s);
+    pz.moveTo(window.innerWidth / 2 - (node.x + w / 2) * s, window.innerHeight / 2 - (node.y + h / 2) * s);
+    selectNode(id);
+    if (el) { el.classList.remove('jump-flash'); void el.offsetWidth; el.classList.add('jump-flash'); setTimeout(() => el.classList.remove('jump-flash'), 1600); }
+    const ji = document.getElementById('jump-input'); if (ji) ji.blur();
+    showToast('→ ' + id);
+  }
+  function fit() {
+    if (state.nodes.size === 0 && state.areas.size === 0) {
+      // Empty chart → center the viewport on the middle of the stage so work
+      // starts at the crosshair. Scale chosen so a good chunk of the stage is
+      // visible without losing detail.
+      const s = 0.2;
+      pz.zoomAbs(0, 0, s);
+      pz.moveTo(window.innerWidth/2 - 12000*s, window.innerHeight/2 - 8000*s);
+      return;
+    }
+    let minX=Infinity, minY=Infinity, maxX=-Infinity, maxY=-Infinity;
+    state.nodes.forEach(n => {
+      const el = document.getElementById(n.id);
+      const w = el ? el.offsetWidth : 140;
+      const h = el ? el.offsetHeight : 56;
+      minX = Math.min(minX, n.x); minY = Math.min(minY, n.y);
+      maxX = Math.max(maxX, n.x + w); maxY = Math.max(maxY, n.y + h);
+    });
+    const pad = 200;
+    const w = (maxX-minX) + pad*2, h = (maxY-minY) + pad*2;
+    const s = Math.min(window.innerWidth/w, window.innerHeight/h, 1.5);
+    pz.zoomAbs(0, 0, s);
+    pz.moveTo((window.innerWidth - w*s)/2 - (minX-pad)*s, (window.innerHeight - h*s)/2 - (minY-pad)*s);
+  }
+
+  // ───── Backups: JSON download + import ─────
+  function downloadJSON() {
+    const data = serializeChart();
+    const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const verLabel = state.major != null ? `v${state.major}-${state.minor ?? 0}` : `v${state.version || 0}`;
+    a.download = `${state.project || 'untitled'}-${verLabel}.json`;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast('Downloaded backup');
+  }
+  function importJSON(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const data = JSON.parse(e.target.result);
+        clearAll(true);
+        state.nextNodeId = data.nextNodeId || 1;
+        state.nextEdgeId = data.nextEdgeId || 1;
+        state.nextAreaId = data.nextAreaId || 1;
+        (data.areas || []).forEach(a => { state.areas.set(a.id, a); renderArea(a); });
+        (data.nodes || []).forEach(n => { state.nodes.set(n.id, n); renderNode(n); });
+        (data.edges || []).forEach(e => { state.edges.set(e.id, e); renderEdge(e); });
+        state.project = data.project || null;
+        state.version = data.project_version || null;
+        state.major = (typeof data.project_major === 'number') ? data.project_major : null;
+        state.minor = (typeof data.project_minor === 'number') ? data.project_minor : null;
+        state.dirty = false;
+        updateProjectPill();
+        setSaveStatus('dirty', 'imported (unsaved)');
+        requestAnimationFrame(fit);
+      } catch (err) { showToast('Import error: ' + err.message); }
+    };
+    reader.readAsText(file);
+    event.target.value = '';
+  }
+
+  function exportMermaid() {
+    let out = 'graph TD\n';
+    state.nodes.forEach(n => {
+      const text = (n.text || '').replace(/"/g, '\\"').replace(/\n/g, '<br/>');
+      let shape = `["${text}"]`;
+      if (n.shape === 'round') shape = `("${text}")`;
+      out += `  ${n.id}${shape}\n`;
+    });
+    state.edges.forEach(e => {
+      const lbl = e.label ? `|"${e.label.replace(/"/g, '\\"')}"|` : '';
+      out += `  ${e.from} -->${lbl} ${e.to}\n`;
+    });
+    const colors = {blue:'#1e3a8a', green:'#14532d', orange:'#7c2d12', red:'#7f1d1d', yellow:'#ca8a04', purple:'#581c87'};
+    Object.entries(colors).forEach(([name, fill]) => {
+      const ids = Array.from(state.nodes.values()).filter(n => n.color === name).map(n => n.id);
+      if (ids.length) {
+        out += `  classDef ${name} fill:${fill},stroke:#fff,color:#fff;\n`;
+        out += `  class ${ids.join(',')} ${name};\n`;
+      }
+    });
+    document.getElementById('export-textarea').value = out;
+    document.getElementById('export-modal').classList.add('show');
+  }
+  function copyMermaid() { const ta = document.getElementById('export-textarea'); ta.select(); document.execCommand('copy'); showToast('Copied'); }
+  function closeExport() { document.getElementById('export-modal').classList.remove('show'); }
+
+  // ───── Areas / Groups ─────
+  // Drag on empty stage in Area mode → translucent labelled rectangle drawn
+  // BEHIND nodes/edges. Move, resize, recolor (via the same quick-edit row
+  // that handles node colors), rename via dblclick on the title.
+  function addArea(x, y, w, h, title, opts) {
+    opts = opts || {};
+    const id = 'a' + (state.nextAreaId++);
+    const area = {
+      id, x, y,
+      width:  Math.max(120, w),
+      height: Math.max(80,  h),
+      title:  title || 'Untitled area',
+      color:  opts.color || 'blue',
+    };
+    state.areas.set(id, area);
+    renderArea(area);
+    selectArea(id);
+    markDirty();
+    return area;
+  }
+  function renderArea(area) {
+    let el = document.getElementById(area.id);
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'area';
+      el.id = area.id;
+      const titleEl = document.createElement('div');
+      titleEl.className = 'area-title';
+      el.appendChild(titleEl);
+      const del = document.createElement('span');
+      del.className = 'area-delete';
+      del.textContent = '×';
+      del.addEventListener('click', function (e) { e.stopPropagation(); deleteArea(area.id); markDirty(); });
+      el.appendChild(del);
+      const lock = document.createElement('span');
+      lock.className = 'area-lock';
+      lock.addEventListener('click', function (e) { e.stopPropagation(); toggleAreaLock(area.id); });
+      el.appendChild(lock);
+      const menu = document.createElement('span');
+      menu.className = 'area-menu';
+      menu.textContent = '⋮';
+      menu.title = 'Area actions';
+      menu.addEventListener('click', function (e) { e.stopPropagation(); toggleAreaMenu(area.id); });
+      el.appendChild(menu);
+      // Append menu panel to BODY, not the area, so it escapes the area's
+      // stacking context (z-index:0). With panel inside the area, no z-index
+      // could lift it above other overlapping areas. Tag with a per-area id
+      // for lookup from toggleAreaMenu / renderAreaMenu.
+      let menuPanel = document.getElementById('area-menu-panel-' + area.id);
+      if (!menuPanel) {
+        menuPanel = document.createElement('div');
+        menuPanel.className = 'area-menu-panel';
+        menuPanel.id = 'area-menu-panel-' + area.id;
+        menuPanel.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+        menuPanel.addEventListener('click',     function (e) { e.stopPropagation(); });
+        document.body.appendChild(menuPanel);
+      }
+      const resize = document.createElement('span');
+      resize.className = 'area-resize';
+      resize.title = 'Drag to resize';
+      resize.addEventListener('mousedown', function (e) { onAreaResizeStart(e, area.id); });
+      el.appendChild(resize);
+      el.addEventListener('mousedown', function (e) { onAreaMouseDown(e, area.id); });
+      el.addEventListener('dblclick', function (e) { startAreaTitleEdit(e, area.id); });
+      // Insert area as the FIRST child of stage so it sits behind edges (svg)
+      // and nodes (added later). Falls back to append if stage has no children.
+      if (stage.firstChild) stage.insertBefore(el, stage.firstChild);
+      else stage.appendChild(el);
+    }
+    el.style.left = area.x + 'px';
+    el.style.top = area.y + 'px';
+    el.style.width = area.width + 'px';
+    el.style.height = area.height + 'px';
+    el.dataset.color = area.color || 'blue';
+    el.classList.toggle('locked', !!area.locked);
+    const lockEl = el.querySelector('.area-lock');
+    if (lockEl) {
+      lockEl.textContent = area.locked ? '🔒' : '🔓';
+      lockEl.title = area.locked ? 'Locked — click to unlock' : 'Lock position + size';
+    }
+    const titleEl = el.querySelector('.area-title');
+    titleEl.textContent = area.title || 'Area';
+    // Dynamically size title to fit the area width (single line). Measure at
+    // a baseline size, then scale to the available width with sensible clamps.
+    const baseSize = 100;
+    titleEl.style.fontSize = baseSize + 'px';
+    const available = Math.max(40, area.width - 24); // 12px padding each side
+    const measured = titleEl.scrollWidth || titleEl.getBoundingClientRect().width || 1;
+    const scale = available / measured;
+    const finalSize = Math.max(14, Math.min(64, Math.round(baseSize * scale)));
+    titleEl.style.fontSize = finalSize + 'px';
+  }
+  function onAreaMouseDown(e, id) {
+    if (e.target.classList.contains('area-delete')) return;
+    if (e.target.classList.contains('area-resize')) return;
+    if (e.target.classList.contains('area-lock')) return;
+    if (e.target.classList.contains('area-menu')) return;
+    if (e.target.closest('.area-menu-panel')) return;
+    // Smart-select: pick the SMALLEST area whose bounds contain the click
+    // point. Lets nested inner containers always be reached even when behind
+    // a larger outer container in stack order.
+    const tf = pz.getTransform();
+    const sx = (e.clientX - tf.x) / tf.scale;
+    const sy = (e.clientY - tf.y) / tf.scale;
+    let pickedId = id;
+    let bestSize = Infinity;
+    state.areas.forEach(function (a, aid) {
+      if (sx >= a.x && sx <= a.x + a.width &&
+          sy >= a.y && sy <= a.y + a.height) {
+        const sz = a.width * a.height;
+        if (sz < bestSize) { pickedId = aid; bestSize = sz; }
+      }
+    });
+    id = pickedId;
+    const el = document.getElementById(id);
+    if (el && el.classList.contains('editing')) return; // let caret reposition
+    // If a DIFFERENT area's title is currently being edited, blur it now so
+    // its commit listener fires before we preventDefault (which would
+    // otherwise suppress the focus change and trap the user in edit mode).
+    const editingEl = document.querySelector('.area.editing');
+    if (editingEl && editingEl !== el) {
+      const editingTitle = editingEl.querySelector('.area-title');
+      if (editingTitle && !e.target.closest('.area-title')) editingTitle.blur();
+    }
+    e.preventDefault(); e.stopPropagation();
+    selectArea(id);
+    if (state.mode !== 'select') return;
+    const area = state.areas.get(id);
+    if (area && area.locked) return; // locked areas can be selected but not dragged
+    const startX = e.clientX, startY = e.clientY;
+    const origX = area.x, origY = area.y;
+    const scale = pz.getTransform().scale;
+    // Snapshot at drag start what travels with the area:
+    //   1. CHILD AREAS — any area whose center is inside the dragged area
+    //      (recursive: a grandchild area inside a child area also rides).
+    //   2. NODES — any node whose center is inside the dragged area OR
+    //      inside any carried child area.
+    // Carriers are computed from initial positions only; once captured,
+    // they all translate by the same dx/dy as the parent.
+    const carriedAreaIds = new Set();
+    (function collectChildAreas(parent) {
+      state.areas.forEach(function (other, otherId) {
+        if (otherId === parent.id || carriedAreaIds.has(otherId)) return;
+        const ocx = other.x + other.width  / 2;
+        const ocy = other.y + other.height / 2;
+        if (ocx >= parent.x && ocx <= parent.x + parent.width &&
+            ocy >= parent.y && ocy <= parent.y + parent.height) {
+          carriedAreaIds.add(otherId);
+          collectChildAreas(other);
+        }
+      });
+    })(area);
+    const carriedAreas = [];
+    carriedAreaIds.forEach(function (aid) {
+      const a = state.areas.get(aid);
+      if (a) carriedAreas.push({ id: aid, area: a, origX: a.x, origY: a.y });
+    });
+    const allCarriers = [area].concat(carriedAreas.map(function (c) { return c.area; }));
+    const carried = [];
+    state.nodes.forEach(function (n, nid) {
+      const nel = document.getElementById(nid);
+      const nw = nel ? nel.offsetWidth  : (n.width  || 140);
+      const nh = nel ? nel.offsetHeight : (n.height || 56);
+      const ncx = n.x + nw/2, ncy = n.y + nh/2;
+      for (let i = 0; i < allCarriers.length; i++) {
+        const c = allCarriers[i];
+        if (ncx >= c.x && ncx <= c.x + c.width &&
+            ncy >= c.y && ncy <= c.y + c.height) {
+          carried.push({ id: nid, origX: n.x, origY: n.y });
+          break;
+        }
+      }
+    });
+    let moved = false;
+    function onMove(ev) {
+      const dx = (ev.clientX - startX) / scale, dy = (ev.clientY - startY) / scale;
+      if (!moved && Math.abs(dx) + Math.abs(dy) < 3) return;
+      moved = true;
+      area.x = origX + dx;
+      area.y = origY + dy;
+      renderArea(area);
+      carriedAreas.forEach(function (ca) {
+        ca.area.x = ca.origX + dx;
+        ca.area.y = ca.origY + dy;
+        renderArea(ca.area);
+      });
+      carried.forEach(function (c) {
+        const n = state.nodes.get(c.id);
+        if (!n) return;
+        n.x = c.origX + dx; n.y = c.origY + dy;
+        renderNode(n);
+      });
+    }
+    function onUp() {
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+      if (moved) markDirty();
+    }
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  }
+  function onAreaResizeStart(e, id) {
+    if (e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    const area = state.areas.get(id);
+    if (!area) return;
+    if (area.locked) return; // locked areas cannot be resized
+    const startW = area.width, startH = area.height;
+    const startX = e.clientX, startY = e.clientY;
+    const scale = pz.getTransform().scale;
+    function onMove(ev) {
+      const dx = (ev.clientX - startX) / scale;
+      const dy = (ev.clientY - startY) / scale;
+      area.width  = Math.max(120, startW + dx);
+      area.height = Math.max(80,  startH + dy);
+      renderArea(area);
+    }
+    function onUp() {
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+      markDirty();
+    }
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  }
+  function startAreaDragCreate(e) {
+    const t = pz.getTransform();
+    const startX = (e.clientX - t.x) / t.scale;
+    const startY = (e.clientY - t.y) / t.scale;
+    const preview = document.createElement('div');
+    preview.className = 'area';
+    preview.dataset.color = 'blue';
+    preview.style.left = startX + 'px';
+    preview.style.top = startY + 'px';
+    preview.style.width = '0px';
+    preview.style.height = '0px';
+    preview.style.pointerEvents = 'none';
+    preview.style.opacity = '0.7';
+    stage.appendChild(preview);
+    function onMove(ev) {
+      const cx = (ev.clientX - t.x) / t.scale;
+      const cy = (ev.clientY - t.y) / t.scale;
+      const x = Math.min(startX, cx);
+      const y = Math.min(startY, cy);
+      preview.style.left   = x + 'px';
+      preview.style.top    = y + 'px';
+      preview.style.width  = Math.abs(cx - startX) + 'px';
+      preview.style.height = Math.abs(cy - startY) + 'px';
+    }
+    function onUp(ev) {
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+      preview.remove();
+      const cx = (ev.clientX - t.x) / t.scale;
+      const cy = (ev.clientY - t.y) / t.scale;
+      const x = Math.min(startX, cx);
+      const y = Math.min(startY, cy);
+      const w = Math.abs(cx - startX);
+      const h = Math.abs(cy - startY);
+      const finalW = w < 40 ? 600 : w;
+      const finalH = h < 40 ? 360 : h;
+      addArea(x, y, finalW, finalH, 'Untitled area');
+      setMode('select');
+    }
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  }
+  function startAreaTitleEdit(e, id) {
+    e.preventDefault(); e.stopPropagation();
+    const el = document.getElementById(id);
+    const titleEl = el.querySelector('.area-title');
+    titleEl.contentEditable = 'true';
+    el.classList.add('editing');
+    titleEl.focus();
+    const sel = window.getSelection(); sel.removeAllRanges();
+    const r = document.createRange(); r.selectNodeContents(titleEl);
+    sel.addRange(r);
+    function commit() {
+      const area = state.areas.get(id);
+      if (!area) return;
+      area.title = (titleEl.textContent || '').trim() || 'Untitled area';
+      titleEl.contentEditable = 'false';
+      el.classList.remove('editing');
+      renderArea(area); // recompute fit-to-width font size with new text
+      titleEl.removeEventListener('blur', commit);
+      titleEl.removeEventListener('keydown', onKey);
+      markDirty();
+    }
+    function onKey(ev) {
+      if (ev.key === 'Escape' || (ev.key === 'Enter' && !ev.shiftKey)) { ev.preventDefault(); titleEl.blur(); }
+    }
+    titleEl.addEventListener('blur', commit);
+    titleEl.addEventListener('keydown', onKey);
+  }
+  function toggleAreaLock(id) {
+    const area = state.areas.get(id);
+    if (!area) return;
+    area.locked = !area.locked;
+    renderArea(area);
+    markDirty();
+  }
+  function toggleAreaMenu(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const panel = document.getElementById('area-menu-panel-' + id);
+    if (!panel) return;
+    // Close any other open panels first
+    document.querySelectorAll('.area-menu-panel.show').forEach(function (p) {
+      if (p !== panel) p.classList.remove('show');
+    });
+    const willShow = !panel.classList.contains('show');
+    panel.classList.toggle('show', willShow);
+    if (willShow) {
+      renderAreaMenu(id);
+      // Position the fixed-position panel just below the ⋮ button so it
+      // floats above every area / node regardless of stacking contexts.
+      const btn = el.querySelector('.area-menu');
+      if (btn) {
+        const r = btn.getBoundingClientRect();
+        // Anchor the panel's right edge to the button's right edge
+        const panelWidth = 200; // approx; min-width 180 + padding
+        panel.style.left = Math.max(8, r.right - panelWidth) + 'px';
+        panel.style.top  = (r.bottom + 4) + 'px';
+      }
+    }
+  }
+  function renderAreaMenu(id) {
+    const panel = document.getElementById('area-menu-panel-' + id);
+    if (!panel) return;
+    // Use Map position (the persistent z-order truth) for "can go forward/back"
+    // because temp-forward may have placed this area at the end of DOM.
+    const keys = Array.from(state.areas.keys());
+    const idx = keys.indexOf(id);
+    const hasNext = idx > 0;                // can go further forward (Map[0]=front)
+    const hasPrev = idx >= 0 && idx < keys.length - 1; // can go further back
+    panel.innerHTML = `
+      <div class="area-menu-item" data-act="edit-title">✎ Edit title</div>
+      <div class="area-menu-item${hasNext ? '' : ' disabled'}" data-act="forward">⬆ Bring forward</div>
+      <div class="area-menu-item${hasPrev ? '' : ' disabled'}" data-act="backward">⬇ Send backward</div>
+      <div class="area-menu-item${hasNext ? '' : ' disabled'}" data-act="front">⤴ Bring to front</div>
+      <div class="area-menu-item${hasPrev ? '' : ' disabled'}" data-act="back">⤵ Send to back</div>
+    `;
+    panel.querySelectorAll('.area-menu-item').forEach(function (it) {
+      if (it.classList.contains('disabled')) return;
+      it.addEventListener('click', function () {
+        const act = it.dataset.act;
+        if (act === 'edit-title') {
+          panel.classList.remove('show');
+          // Synthesize an event-like object for startAreaTitleEdit
+          startAreaTitleEdit({ preventDefault: function () {}, stopPropagation: function () {} }, id);
+          return;
+        }
+        if (act === 'forward')  bringAreaForward(id);
+        if (act === 'backward') sendAreaBackward(id);
+        if (act === 'front')    bringAreaToFront(id);
+        if (act === 'back')     sendAreaToBack(id);
+        panel.classList.remove('show');
+      });
+    });
+  }
+  // Z-order menu actions operate on Map order (the persistent truth), then
+  // re-sync DOM from Map. This works regardless of any temp-forward state.
+  // Map iteration order: Map[0] = front-most area, Map[last] = back-most.
+  function _reorderMap(id, fn) {
+    restoreTempForwardedArea();
+    const keys = Array.from(state.areas.keys());
+    const idx = keys.indexOf(id);
+    if (idx < 0) return false;
+    if (!fn(keys, idx)) return false;
+    const newMap = new Map();
+    keys.forEach(function (k) { newMap.set(k, state.areas.get(k)); });
+    state.areas = newMap;
+    syncAreaDOMFromMap();
+    // Re-apply temp-forward for whatever's still selected
+    if (state.selectedArea) tempForwardSelectedArea(state.selectedArea);
+    markDirty();
+    return true;
+  }
+  function bringAreaForward(id) {
+    _reorderMap(id, function (keys, idx) {
+      if (idx === 0) return false;
+      [keys[idx-1], keys[idx]] = [keys[idx], keys[idx-1]];
+      return true;
+    });
+  }
+  function sendAreaBackward(id) {
+    _reorderMap(id, function (keys, idx) {
+      if (idx >= keys.length - 1) return false;
+      [keys[idx], keys[idx+1]] = [keys[idx+1], keys[idx]];
+      return true;
+    });
+  }
+  function bringAreaToFront(id) {
+    _reorderMap(id, function (keys, idx) {
+      if (idx === 0) return false;
+      keys.splice(idx, 1); keys.unshift(id); return true;
+    });
+  }
+  function sendAreaToBack(id) {
+    _reorderMap(id, function (keys, idx) {
+      if (idx >= keys.length - 1) return false;
+      keys.splice(idx, 1); keys.push(id); return true;
+    });
+  }
+  function syncAreaDOMFromMap() {
+    const stageEl = document.getElementById('stage');
+    const edges = document.getElementById('edges-layer');
+    if (!edges) return;
+    // Insert in REVERSE Map order using insertBefore-edges so DOM ends with
+    // Map[0] = front-most as the LAST area sibling = highest in stack.
+    Array.from(state.areas.keys()).reverse().forEach(function (aid) {
+      const el = document.getElementById(aid);
+      if (el) stageEl.insertBefore(el, edges);
+    });
+  }
+  function rebuildAreaMapFromDOM() {
+    // No longer used now that z-order operates on Map directly + syncs DOM.
+    // Kept as a no-op alias in case any future call still references it.
+  }
+  // Tracks a temporary DOM-forward swap so the currently-selected area floats
+  // above sibling areas (so its buttons can be clicked). Map order is left
+  // untouched — save/reload preserves the user's intentional z-order.
+  let _areaTempForward = null; // {id, originalNextSibling}
+  function tempForwardSelectedArea(id) {
+    // Skip if THIS area is already temp-forwarded — avoids redundant DOM
+    // re-insertion on every mousedown when re-selecting the same area.
+    // The DOM thrashing was breaking dblclick recognition (browser tracks
+    // dblclick by element identity + timing; re-inserting between click 1
+    // and click 2 caused it to miss the dblclick → no title-edit entry).
+    if (_areaTempForward && _areaTempForward.id === id) return;
+    restoreTempForwardedArea();
+    const el = document.getElementById(id);
+    if (!el) return;
+    const edges = document.getElementById('edges-layer');
+    if (!edges) return;
+    // Skip if the area is ALREADY the last area sibling (no covering area to overcome)
+    let cursor = el.nextSibling;
+    let coveringAreaAhead = false;
+    while (cursor && cursor !== edges) {
+      if (cursor.nodeType === 1 && cursor.classList && cursor.classList.contains('area')) {
+        coveringAreaAhead = true; break;
+      }
+      cursor = cursor.nextSibling;
+    }
+    if (!coveringAreaAhead) return;
+    _areaTempForward = { id, originalNextSibling: el.nextSibling };
+    el.parentNode.insertBefore(el, edges);
+  }
+  function restoreTempForwardedArea() {
+    if (!_areaTempForward) return;
+    const el = document.getElementById(_areaTempForward.id);
+    const next = _areaTempForward.originalNextSibling;
+    if (el && next && next.parentNode === el.parentNode) {
+      el.parentNode.insertBefore(el, next);
+    } else if (el && !next) {
+      el.parentNode.appendChild(el);
+    }
+    _areaTempForward = null;
+  }
+
+  function selectArea(id) {
+    document.querySelectorAll('.node.selected').forEach(function (n) { n.classList.remove('selected'); });
+    document.querySelectorAll('.edge-path.selected').forEach(function (p) { p.classList.remove('selected'); });
+    document.querySelectorAll('.area.selected').forEach(function (a) { a.classList.remove('selected'); });
+    state.selectedNode = null;
+    state.selectedEdge = null;
+    state.selectedArea = id;
+    if (id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('selected');
+      document.body.classList.add('has-selection');
+      document.body.classList.add('area-selected');
+      updateQuickEdit(id);
+      tempForwardSelectedArea(id);
+    } else {
+      restoreTempForwardedArea();
+      document.body.classList.remove('has-selection');
+      document.body.classList.remove('area-selected');
+    }
+  }
+  function deleteArea(id) {
+    state.areas.delete(id);
+    const el = document.getElementById(id);
+    if (el) el.remove();
+    const panel = document.getElementById('area-menu-panel-' + id);
+    if (panel) panel.remove();
+    if (state.selectedArea === id) {
+      state.selectedArea = null;
+      document.body.classList.remove('has-selection');
+    }
+  }
+
+  function clearAll(skipConfirm) {
+    const hasContent = state.nodes.size > 0 || state.areas.size > 0;
+    if (!skipConfirm && hasContent) {
+      if (!confirm('Clear current chart? (current project versions stay on server)')) return false;
+    }
+    state.nodes.forEach(function (n) { const el = document.getElementById(n.id); if (el) el.remove(); });
+    state.edges.forEach(function (e) { const el = document.getElementById(e.id); if (el) el.remove(); });
+    state.areas.forEach(function (a) { const el = document.getElementById(a.id); if (el) el.remove(); });
+    // Also remove body-attached area menu panels (orphans after area removal)
+    document.querySelectorAll('.area-menu-panel').forEach(function (p) { p.remove(); });
+    state.nodes.clear(); state.edges.clear(); state.areas.clear();
+    state.nextNodeId = 1; state.nextEdgeId = 1; state.nextAreaId = 1;
+    selectNode(null);
+    state.selectedArea = null;
+    return true;
+  }
+
+  // ───── Init ─────
+  setMode('select');
+  updateHUD();
+  // Skip the seed — user names the project first, then builds
+  setTimeout(() => fit(), 100);
+</script>
+</body>
+</html>

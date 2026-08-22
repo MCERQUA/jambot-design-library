@@ -1,0 +1,655 @@
+{
+  "categories": {
+    "ai-llm": "AI & LLM",
+    "dev-tools": "Developer Tools",
+    "backend": "Backend & DevOps",
+    "productivity": "Productivity & SaaS",
+    "design-tools": "Design & Creative",
+    "fintech": "Fintech",
+    "retail": "Retail & E-commerce",
+    "media": "Media & Consumer",
+    "automotive": "Automotive",
+    "marketing": "Marketing & SEO"
+  },
+  "templates": [
+    {
+      "slug": "claude",
+      "display_name": "Claude",
+      "category": "ai-llm",
+      "description": "Anthropic AI assistant. Warm terracotta accent, clean editorial layout",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "cohere",
+      "display_name": "Cohere",
+      "category": "ai-llm",
+      "description": "Enterprise AI platform. Vibrant gradients, data-rich dashboard aesthetic",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "elevenlabs",
+      "display_name": "ElevenLabs",
+      "category": "ai-llm",
+      "description": "AI voice platform. Dark cinematic UI, audio-waveform aesthetics",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "minimax",
+      "display_name": "MiniMax",
+      "category": "ai-llm",
+      "description": "AI model provider. Bold dark interface with neon accents",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "mistral.ai",
+      "display_name": "Mistral AI",
+      "category": "ai-llm",
+      "description": "Open-weight LLM provider. French-engineered minimalism",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "ollama",
+      "display_name": "Ollama",
+      "category": "ai-llm",
+      "description": "Run LLMs locally. Terminal-first, monochrome simplicity",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "opencode.ai",
+      "display_name": "OpenCode",
+      "category": "ai-llm",
+      "description": "AI coding platform. Developer-centric dark theme",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "replicate",
+      "display_name": "Replicate",
+      "category": "ai-llm",
+      "description": "Run ML models via API. Clean white canvas, code-forward",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "runwayml",
+      "display_name": "RunwayML",
+      "category": "ai-llm",
+      "description": "AI video generation. Cinematic dark UI, media-rich layout",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "together.ai",
+      "display_name": "Together AI",
+      "category": "ai-llm",
+      "description": "Open-source AI infrastructure. Technical blueprint style",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "voltagent",
+      "display_name": "VoltAgent",
+      "category": "ai-llm",
+      "description": "AI agent framework. Void-black canvas, emerald accent",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "x.ai",
+      "display_name": "xAI",
+      "category": "ai-llm",
+      "description": "Stark monochrome, futuristic minimalism",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "bmw",
+      "display_name": "BMW",
+      "category": "automotive",
+      "description": "Luxury automotive. Dark premium surfaces, precise German engineering",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "bmw-m",
+      "display_name": "BMW M",
+      "category": "automotive",
+      "description": "BMW motorsport division. M-stripe accents on high-contrast dark",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "bugatti",
+      "display_name": "Bugatti",
+      "category": "automotive",
+      "description": "Hypercar marque. Deep blue, generous whitespace, luxury restraint",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "ferrari",
+      "display_name": "Ferrari",
+      "category": "automotive",
+      "description": "Chiaroscuro black-white editorial, Ferrari Red",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "lamborghini",
+      "display_name": "Lamborghini",
+      "category": "automotive",
+      "description": "True black cathedral, gold accent, Neo-Grotesk",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "renault",
+      "display_name": "Renault",
+      "category": "automotive",
+      "description": "Vivid aurora gradients, NouvelR typeface, zero-radius",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "tesla",
+      "display_name": "Tesla",
+      "category": "automotive",
+      "description": "Electric vehicles. Radical subtraction, cinematic imagery",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "clickhouse",
+      "display_name": "ClickHouse",
+      "category": "backend",
+      "description": "Fast analytics database. Yellow-accented, technical docs",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "composio",
+      "display_name": "Composio",
+      "category": "backend",
+      "description": "Tool integration platform. Modern dark with colorful icons",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "hashicorp",
+      "display_name": "HashiCorp",
+      "category": "backend",
+      "description": "Infrastructure automation. Enterprise-clean, black and white",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "mongodb",
+      "display_name": "MongoDB",
+      "category": "backend",
+      "description": "Document database. Green leaf branding, developer docs focus",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "posthog",
+      "display_name": "PostHog",
+      "category": "backend",
+      "description": "Product analytics. Playful hedgehog, developer-friendly dark UI",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "sanity",
+      "display_name": "Sanity",
+      "category": "backend",
+      "description": "Headless CMS. Red accent, content-first editorial layout",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "sentry",
+      "display_name": "Sentry",
+      "category": "backend",
+      "description": "Error monitoring. Dark dashboard, data-dense, pink-purple accent",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "supabase",
+      "display_name": "Supabase",
+      "category": "backend",
+      "description": "Open-source Firebase. Dark emerald theme, code-first",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "airtable",
+      "display_name": "Airtable",
+      "category": "design-tools",
+      "description": "Spreadsheet-database hybrid. Colorful, structured data",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "clay",
+      "display_name": "Clay",
+      "category": "design-tools",
+      "description": "Creative agency. Organic shapes, soft gradients, art-directed",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "figma",
+      "display_name": "Figma",
+      "category": "design-tools",
+      "description": "Collaborative design tool. Vibrant multi-color, playful",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "framer",
+      "display_name": "Framer",
+      "category": "design-tools",
+      "description": "Website builder. Bold black and blue, motion-first",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "miro",
+      "display_name": "Miro",
+      "category": "design-tools",
+      "description": "Visual collaboration. Bright yellow, infinite canvas",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "webflow",
+      "display_name": "Webflow",
+      "category": "design-tools",
+      "description": "Visual web builder. Blue-accented, polished marketing",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "cursor",
+      "display_name": "Cursor",
+      "category": "dev-tools",
+      "description": "AI-first code editor. Sleek dark interface, gradient accents",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "expo",
+      "display_name": "Expo",
+      "category": "dev-tools",
+      "description": "React Native platform. Dark theme, tight letter-spacing",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "lovable",
+      "display_name": "Lovable",
+      "category": "dev-tools",
+      "description": "AI full-stack builder. Playful gradients, friendly aesthetic",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "raycast",
+      "display_name": "Raycast",
+      "category": "dev-tools",
+      "description": "Productivity launcher. Sleek dark chrome, vibrant gradients",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "superhuman",
+      "display_name": "Superhuman",
+      "category": "dev-tools",
+      "description": "Fast email client. Premium dark UI, keyboard-first",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "vercel",
+      "display_name": "Vercel",
+      "category": "dev-tools",
+      "description": "Frontend deployment. Black and white precision, Geist font",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "warp",
+      "display_name": "Warp",
+      "category": "dev-tools",
+      "description": "Modern terminal. Dark IDE-like interface, block-based UI",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "binance",
+      "display_name": "Binance",
+      "category": "fintech",
+      "description": "Crypto exchange. Black and signal-yellow, dense trading surfaces",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "coinbase",
+      "display_name": "Coinbase",
+      "category": "fintech",
+      "description": "Crypto exchange. Clean blue identity, trust-focused",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "kraken",
+      "display_name": "Kraken",
+      "category": "fintech",
+      "description": "Crypto trading. Purple-accented dark UI, data-dense dashboards",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "mastercard",
+      "display_name": "Mastercard",
+      "category": "fintech",
+      "description": "Global payments. Interlocking red/amber circles, confident geometry",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "revolut",
+      "display_name": "Revolut",
+      "category": "fintech",
+      "description": "Digital banking. Sleek dark, gradient cards, fintech precision",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "stripe",
+      "display_name": "Stripe",
+      "category": "fintech",
+      "description": "Payment infrastructure. Signature purple gradients, weight-300 elegance",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "wise",
+      "display_name": "Wise",
+      "category": "fintech",
+      "description": "International money transfer. Bright green, friendly and clear",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "apple",
+      "display_name": "Apple",
+      "category": "media",
+      "description": "Consumer electronics. Premium white space, SF Pro, cinematic imagery",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "ibm",
+      "display_name": "IBM",
+      "category": "media",
+      "description": "Enterprise technology. Carbon design system, structured blue",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "meta",
+      "display_name": "Meta",
+      "category": "media",
+      "description": "Social platform group. Blue-violet gradient, rounded geometric sans",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "nvidia",
+      "display_name": "NVIDIA",
+      "category": "media",
+      "description": "GPU computing. Green-black energy, technical power aesthetic",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "pinterest",
+      "display_name": "Pinterest",
+      "category": "media",
+      "description": "Visual discovery. Red accent, masonry grid, image-first",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "playstation",
+      "display_name": "PlayStation",
+      "category": "media",
+      "description": "Gaming platform. Dark UI, blue accent, shape-button iconography",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "spacex",
+      "display_name": "SpaceX",
+      "category": "media",
+      "description": "Space technology. Stark black and white, full-bleed imagery",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "spotify",
+      "display_name": "Spotify",
+      "category": "media",
+      "description": "Music streaming. Vibrant green on dark, bold type, album-art-driven",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "theverge",
+      "display_name": "The Verge",
+      "category": "media",
+      "description": "Tech publication. Editorial grid, high-chroma accents, bold headlines",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "uber",
+      "display_name": "Uber",
+      "category": "media",
+      "description": "Mobility platform. Bold black and white, tight type, urban energy",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "vodafone",
+      "display_name": "Vodafone",
+      "category": "media",
+      "description": "Telecom operator. Signature red, speech-mark motif, clean grid",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "wired",
+      "display_name": "WIRED",
+      "category": "media",
+      "description": "Tech magazine. Stark black/white editorial with electric accent colour",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "cal",
+      "display_name": "Cal.com",
+      "category": "productivity",
+      "description": "Open-source scheduling. Clean neutral UI, developer-oriented",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "intercom",
+      "display_name": "Intercom",
+      "category": "productivity",
+      "description": "Customer messaging. Friendly blue, conversational UI",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "linear.app",
+      "display_name": "Linear",
+      "category": "productivity",
+      "description": "Project management for engineers. Ultra-minimal, precise",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "mintlify",
+      "display_name": "Mintlify",
+      "category": "productivity",
+      "description": "Documentation platform. Clean green-accented, reading-optimized",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "notion",
+      "display_name": "Notion",
+      "category": "productivity",
+      "description": "All-in-one workspace. Warm minimalism, serif headings",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "resend",
+      "display_name": "Resend",
+      "category": "productivity",
+      "description": "Email API for developers. Minimal dark theme, monospace accents",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "slack",
+      "display_name": "Slack",
+      "category": "productivity",
+      "description": "Team messaging. Aubergine chrome, four-colour mark, playful clarity",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "zapier",
+      "display_name": "Zapier",
+      "category": "productivity",
+      "description": "Automation platform. Warm orange, illustration-driven",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "airbnb",
+      "display_name": "Airbnb",
+      "category": "retail",
+      "description": "Travel marketplace. Warm coral accent, photography-driven",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "nike",
+      "display_name": "Nike",
+      "category": "retail",
+      "description": "Athletic apparel. Monochrome with bold type and full-bleed imagery",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "shopify",
+      "display_name": "Shopify",
+      "category": "retail",
+      "description": "Commerce platform. Green accent, pragmatic merchant-facing layouts",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    },
+    {
+      "slug": "starbucks",
+      "display_name": "Starbucks",
+      "category": "retail",
+      "description": "Coffee retail. Deep green, warm cream, circular siren mark",
+      "has_design_md": true,
+      "has_light": true,
+      "has_dark": true
+    }
+  ]
+}

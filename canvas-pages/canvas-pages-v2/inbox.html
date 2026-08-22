@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inbox</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+:root {
+  --bg:#0a0a0f;--surface:#12131a;--surface-2:#181920;--border:#1e1f2e;
+  --border-lt:#2a2b3d;--brand:#3b82f6;--brand-lt:#60a5fa;--brand-dim:rgba(59,130,246,.1);
+  --brand-brd:rgba(59,130,246,.25);--success:#34d399;--success-dim:rgba(52,211,153,.1);
+  --warn:#fbbf24;--warn-dim:rgba(251,191,36,.1);--danger:#f87171;--danger-dim:rgba(248,113,113,.1);
+  --text:#e8eaf0;--text-2:#9498ab;--text-m:#5f6380;--r:14px;--rs:10px;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--text);line-height:1.5;-webkit-font-smoothing:antialiased;}
+.page-hdr{display:flex;align-items:center;justify-content:space-between;padding-bottom:16px;border-bottom:1px solid var(--border);margin-bottom:16px;}
+.page-hdr h1{font-size:20px;font-weight:700;letter-spacing:-.3px;}
+.badge{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;border-radius:12px;font-size:12px;font-weight:700;padding:0 8px;background:var(--brand);color:#fff;}
+.section{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;color:var(--text-m);padding:14px 0 10px;}
+.item{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:16px;margin-bottom:10px;transition:border-color .15s;}
+.item:hover{border-color:var(--border-lt);}
+.item-hdr{display:flex;align-items:center;gap:10px;margin-bottom:8px;}
+.item-icon{font-size:18px;}
+.item-title{font-size:14px;font-weight:600;flex:1;}
+.item-time{font-size:10px;color:var(--text-m);}
+.item-body{font-size:12px;color:var(--text-2);line-height:1.6;margin-bottom:12px;}
+.item-body .preview{background:var(--surface-2);border-radius:8px;padding:10px 12px;margin-top:8px;font-style:italic;border-left:3px solid var(--brand-brd);}
+.item-actions{display:flex;gap:8px;flex-wrap:wrap;}
+.btn{border:none;border-radius:var(--rs);padding:8px 16px;font-size:12px;font-weight:600;font-family:inherit;cursor:pointer;transition:all .15s;}
+.btn:active{transform:scale(.95);}
+.btn-primary{background:var(--brand);color:#fff;}
+.btn-primary:hover{filter:brightness(1.1);}
+.btn-secondary{background:transparent;border:1px solid var(--border-lt);color:var(--text-2);}
+.btn-secondary:hover{border-color:var(--brand-brd);color:var(--text);}
+.btn-danger{background:transparent;border:1px solid rgba(248,113,113,.3);color:var(--danger);}
+.alert{display:flex;align-items:center;gap:10px;padding:12px 14px;background:var(--surface);border:1px solid var(--border);border-radius:var(--rs);margin-bottom:8px;cursor:pointer;transition:border-color .15s;}
+.alert:hover{border-color:var(--border-lt);}
+.alert-icon{font-size:16px;}
+.alert-text{font-size:12px;color:var(--text-2);flex:1;}
+.alert-time{font-size:10px;color:var(--text-m);}
+.alert.urgent{border-left:3px solid var(--danger);}
+.alert.warning{border-left:3px solid var(--warn);}
+.done-item{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:12px;color:var(--text-m);border-bottom:1px solid var(--border);}
+.done-item:last-child{border-bottom:none;}
+.done-icon{color:var(--success);}
+.empty{text-align:center;padding:40px 20px;color:var(--text-m);}
+.empty h3{font-size:15px;margin-bottom:4px;color:var(--text-2);}
+.empty p{font-size:12px;}
+</style>
+</head>
+<body>
+
+<div class="page-hdr">
+  <h1>Inbox</h1>
+  <span class="badge" id="total-badge">0</span>
+</div>
+
+<div id="pending-section"></div>
+<div id="alerts-section"></div>
+<div id="completed-section"></div>
+<div id="empty-state" style="display:none;">
+  <div class="empty">
+    <h3>All clear</h3>
+    <p>Nothing needs your attention right now. Your agent is handling things.</p>
+  </div>
+</div>
+
+<script>
+function loadInbox() {
+  fetch('/api/canvas/data/inbox.json')
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      if (!d || (!d.pending && !d.alerts)) {
+        document.getElementById('empty-state').style.display = 'block';
+        document.getElementById('total-badge').textContent = '0';
+        return;
+      }
+      var total = (d.pending ? d.pending.length : 0) + (d.alerts ? d.alerts.length : 0);
+      document.getElementById('total-badge').textContent = total;
+
+      // Pending items
+      if (d.pending && d.pending.length) {
+        var html = '<div class="section">Needs Your Attention</div>';
+        d.pending.forEach(function(item){
+          var icons = {'social-posts':'&#x1f4f1;','review-response':'&#x2b50;','blog-article':'&#x1f4dd;','estimate':'&#x1f4b0;','follow-up':'&#x1f4de;'};
+          var icon = icons[item.type] || '&#x1f4cb;';
+          html += '<div class="item">';
+          html += '<div class="item-hdr"><span class="item-icon">'+icon+'</span>';
+          html += '<span class="item-title">'+item.title+'</span>';
+          html += '<span class="item-time">'+(item.time||'')+'</span></div>';
+          if (item.subtitle) html += '<div class="item-body">'+item.subtitle+'</div>';
+          if (item.preview) html += '<div class="item-body"><div class="preview">'+item.preview+'</div></div>';
+          if (item.draft) html += '<div class="item-body">Draft response:<div class="preview">'+item.draft+'</div></div>';
+          html += '<div class="item-actions">';
+          if (item.speak_approve) {
+            html += '<button class="btn btn-primary" onclick="approve(this,\''+escape(item.speak_approve)+'\')">Approve</button>';
+          }
+          if (item.speak_review) {
+            html += '<button class="btn btn-secondary" onclick="speak(\''+escape(item.speak_review)+'\')">Review</button>';
+          }
+          html += '<button class="btn btn-secondary" onclick="skip(this)">Skip</button>';
+          html += '</div></div>';
+        });
+        document.getElementById('pending-section').innerHTML = html;
+      }
+
+      // Alerts
+      if (d.alerts && d.alerts.length) {
+        var html = '<div class="section">Alerts</div>';
+        d.alerts.forEach(function(a){
+          var cls = a.severity === 'urgent' ? 'urgent' : 'warning';
+          var icon = a.severity === 'urgent' ? '&#x1f6a8;' : '&#x26a0;&#xfe0f;';
+          html += '<div class="alert '+cls+'" onclick="speak(\'Tell me about: '+escape(a.text)+'\')">';
+          html += '<span class="alert-icon">'+icon+'</span>';
+          html += '<span class="alert-text">'+a.text+'</span>';
+          html += '<span class="alert-time">'+(a.time||'')+'</span>';
+          html += '</div>';
+        });
+        document.getElementById('alerts-section').innerHTML = html;
+      }
+
+      // Completed
+      if (d.completed && d.completed.length) {
+        var html = '<div class="section">Completed Recently</div>';
+        d.completed.forEach(function(c){
+          html += '<div class="done-item"><span class="done-icon">&#x2705;</span>'+c.text+'<span style="margin-left:auto;font-size:10px;">'+( c.date||'')+'</span></div>';
+        });
+        document.getElementById('completed-section').innerHTML = html;
+      }
+
+      if (!d.pending || !d.pending.length) {
+        if (!d.alerts || !d.alerts.length) {
+          document.getElementById('empty-state').style.display = 'block';
+        }
+      }
+    })
+    .catch(function(){
+      document.getElementById('empty-state').style.display = 'block';
+    });
+}
+
+function approve(btn, speakText) {
+  btn.textContent = 'Approved';
+  btn.disabled = true;
+  btn.style.opacity = '0.5';
+  var item = btn.closest('.item');
+  if (item) item.style.opacity = '0.6';
+  speak(unescape(speakText));
+}
+
+function skip(btn) {
+  var item = btn.closest('.item');
+  if (item) { item.style.display = 'none'; }
+}
+
+function escape(s) {
+  return s.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+}
+
+loadInbox();
+</script>
+</body>
+</html>
