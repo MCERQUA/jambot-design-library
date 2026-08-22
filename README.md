@@ -44,7 +44,7 @@ authoring a new one.
 page components, Framer Motion animation primitives, project scaffold, and
 `design-tokens.css`.
 
-### `canvas-pages/` — 45 files
+### `canvas-pages/` — canvas page templates + 38 icons
 Canvas page templates and the canvas icon set.
 
 ## Not included
@@ -52,3 +52,10 @@ Canvas page templates and the canvas icon set.
 Per-tenant **client-derived** styles (real client brands) are deliberately left
 out — see `scripts/build-design-library.sh`, gated behind `CLIENT_DERIVED=1`.
 They may only be added if this repo is PRIVATE.
+
+## Provenance
+
+Brand design systems mirror the public `github.com/VoltAgent/awesome-design-md`
+(previews rendered by `getdesign.md`) — their licence and trademarks belong to
+their respective owners. The canvas style presets, website-builder components and
+canvas page templates are ours.

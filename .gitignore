@@ -1,2 +1,10 @@
 .DS_Store
 *.bak-*
+
+# --- EXCLUDED FROM THE PUBLIC REPO (files stay on disk, just untracked) ---
+# Not website templates, and they carry internal operational detail:
+#   chart-builder.html — 141K internal tool with tenant:/container:/webdev- refs
+#   canvas-icons/README.md — internal notes naming tenants + per-tenant page counts
+# The 38 icon SVGs themselves are clean and ARE published.
+canvas-pages/canvas-pages-default/chart-builder.html
+canvas-pages/canvas-icons/README.md
